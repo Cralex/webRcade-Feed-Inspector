@@ -8,7 +8,7 @@ Runs entirely in your browser with no backend servers or remote database require
 
 ## Features
 
-*   **Multi-Format Support:** Load feeds directly via URL, upload raw `.json` files, or drop `.zip` archives / Base64-encoded feed files, including combinations of the two (such as a Base64-encoded `.zip`).
+*   **Multi-Format Support:** Upload raw `.json` files, or drop `.zip` archives / Base64-encoded feed files, including combinations of the two (such as a Base64-encoded `.zip`).
 *   **Library Dashboard:** Instantly view total game counts, categories, and unique emulated systems.
 *   **Interactive Charts:** 
     *   **Doughnut Chart:** Breakdown of your top consoles/systems by game volume.

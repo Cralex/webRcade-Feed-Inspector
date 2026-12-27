@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>webЯcade Feed Inspector</title>
     <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
     <!-- Chart.js CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4"></script>
     <!-- JSZip CDN for reading .zip feeds -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <!-- Alpine.js CDN for reactive UI state -->
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.17.6/dist/cdn.min.js"></script>
     <style>
         /* Custom scrollbars for clean table/grid browsing */
         ::-webkit-scrollbar {
@@ -133,10 +133,10 @@
             <!-- Random Game Roulette Card -->
             <div class="bg-gradient-to-r from-indigo-950/40 via-slate-900 to-purple-950/30 border border-indigo-500/30 p-6 rounded-2xl shadow-lg flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden" x-show="randomGame">
                 <div class="flex items-center gap-5 w-full md:w-auto">
-                    <img :src="randomGame?.thumbnail || 'https://via.placeholder.com/120?text=No+Cover'" 
+                    <img :src="randomGame?.thumbnail || noCoverImage" 
                          class="w-24 h-24 object-cover rounded-xl bg-slate-800 border border-slate-700/80 shadow-md flex-shrink-0" 
                          alt="Game Thumbnail"
-                         onerror="this.src='https://via.placeholder.com/120?text=No+Cover'">
+                         @error="$el.src = noCoverImage">
                     <div class="space-y-1.5 overflow-hidden">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="text-[10px] uppercase font-bold bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/40 tracking-wider" x-text="randomGame?.type"></span>
@@ -269,14 +269,14 @@
                     <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
                         <div>
                             <p class="text-xs text-slate-400 uppercase font-bold">Unique ROM Host Domains</p>
-                            <p class="text-2xl font-black text-indigo-400 mt-0.5" x-text="Object.keys(romDomainStats).length"></p>
+                            <p class="text-2xl font-black text-indigo-400 mt-0.5" x-text="countHosts(romDomainStats)"></p>
                         </div>
                         <div class="text-3xl">💾</div>
                     </div>
                     <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
                         <div>
                             <p class="text-xs text-slate-400 uppercase font-bold">Unique Media Host Domains</p>
-                            <p class="text-2xl font-black text-emerald-400 mt-0.5" x-text="Object.keys(mediaDomainStats).length"></p>
+                            <p class="text-2xl font-black text-emerald-400 mt-0.5" x-text="countHosts(mediaDomainStats)"></p>
                         </div>
                         <div class="text-3xl">🖼️</div>
                     </div>
@@ -353,7 +353,7 @@
 
                 <!-- Missing Metadata Game Cards -->
                 <div x-show="missingMetadataGames.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <template x-for="item in filteredMissingGames" :key="item.id || item.title + item.categoryTitle">
+                    <template x-for="item in filteredMissingGames" :key="item.auditKey">
                         <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-xl space-y-3 flex flex-col justify-between hover:border-slate-700 transition-colors">
                             <div class="space-y-2">
                                 <div class="flex items-start justify-between gap-2">
@@ -390,10 +390,10 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <template x-for="item in stats.recentItems">
                         <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-xl flex items-center gap-4 hover:border-slate-700 transition-colors">
-                            <img :src="item.thumbnail || 'https://via.placeholder.com/64?text=No+Img'" 
+                            <img :src="item.thumbnail || noCoverImage" 
                                  class="w-16 h-16 object-cover rounded-lg bg-slate-800 border border-slate-700/60 flex-shrink-0" 
                                  alt="Thumbnail"
-                                 onerror="this.src='https://via.placeholder.com/64?text=No+Img'">
+                                 @error="$el.src = noCoverImage">
                             <div class="overflow-hidden space-y-0.5">
                                 <h4 class="font-bold text-sm truncate text-slate-100" x-text="item.title"></h4>
                                 <p class="text-[11px] text-indigo-400 font-bold uppercase tracking-wider" x-text="item.type"></p>
@@ -439,6 +439,11 @@
                 isLoaded: false,
                 isDragging: false,
                 currentFileName: '',
+                // Embedded so a missing cover never depends on another website
+                noCoverImage: 'data:image/svg+xml,' + encodeURIComponent(
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#1e293b"/>' +
+                    '<text x="60" y="65" fill="#94a3b8" font-family="sans-serif" font-size="14" text-anchor="middle">No Cover</text></svg>'
+                ),
                 activeTab: 'overview',
                 timelineView: 'bar',
                 feedData: {},
@@ -466,14 +471,15 @@
 
                 loadFromFile(event) {
                     const file = event.target.files[0];
+                    event.target.value = ''; // Lets the same file be picked again after editing it
                     if (file) this.processFile(file);
                 },
 
                 async processFile(file) {
-                    this.currentFileName = file.name;
                     try {
                         const bytes = new Uint8Array(await file.arrayBuffer());
                         this.processFeed(await this.decodeFeed(bytes));
+                        this.currentFileName = file.name;
                     } catch (err) {
                         alert('Could not load feed: ' + err.message);
                         console.error(err);
@@ -547,7 +553,7 @@
                     const foundUrls = [];
 
                     // 1. Direct string properties commonly used in webЯcade
-                    const targetKeys = ['archive', 'rom', 'game', 'file', 'path', 'url'];
+                    const targetKeys = ['archive', 'rom', 'file', 'path', 'url'];
                     for (const key of targetKeys) {
                         if (props[key] && typeof props[key] === 'string') {
                             foundUrls.push(props[key]);
@@ -555,7 +561,7 @@
                     }
 
                     // 2. Array/object properties for multi-file/disk games (e.g., props.disks, props.files, props.roms)
-                    const arrayKeys = ['disks', 'files', 'roms', 'discs', 'archives'];
+                    const arrayKeys = ['media', 'disks', 'files', 'roms', 'discs', 'archives'];
                     for (const aKey of arrayKeys) {
                         if (Array.isArray(props[aKey])) {
                             props[aKey].forEach(item => {
@@ -575,7 +581,13 @@
                 },
 
                 processFeed(data) {
-                    this.feedData = data;
+                    if (!Array.isArray(data.categories)) {
+                        throw new Error('This JSON is not a webЯcade feed (it has no categories).');
+                    }
+
+                    const isObject = v => v !== null && typeof v === 'object';
+                    const isBlank = v => typeof v !== 'string' || v.trim() === '';
+                    const categories = data.categories.filter(isObject);
                     let totalGames = 0;
                     let systems = {};
                     let allItems = [];
@@ -585,90 +597,89 @@
                     let romDomains = {};
                     let mediaDomains = {};
 
-                    if (data.categories) {
-                        data.categories.forEach(cat => {
-                            if (cat.items) {
-                                cat.items.forEach(item => {
-                                    totalGames++;
-                                    const sys = item.type || 'unknown';
-                                    
-                                    if (!systems[sys]) {
-                                        systems[sys] = { count: 0, categories: new Set() };
-                                    }
-                                    systems[sys].count++;
-                                    systems[sys].categories.add(cat.title);
+                    categories.forEach(cat => {
+                        if (!Array.isArray(cat.items)) return;
+                        cat.items.filter(isObject).forEach(item => {
+                            totalGames++;
+                            const sys = item.type || 'unknown';
+                            
+                            if (!systems[sys]) {
+                                systems[sys] = { count: 0, categories: new Set() };
+                            }
+                            systems[sys].count++;
+                            systems[sys].categories.add(cat.title);
 
-                                    // Check Metadata Completeness
-                                    const missingThumb = !item.thumbnail || item.thumbnail.trim() === '';
-                                    const missingBg = !item.background || item.background.trim() === '';
-                                    const missingDesc = !item.description || item.description.trim() === '';
+                            // Check Metadata Completeness
+                            const missingThumb = isBlank(item.thumbnail);
+                            const missingBg = isBlank(item.background);
+                            const missingDesc = isBlank(item.description);
 
-                                    if (missingThumb || missingBg || missingDesc) {
-                                        missingGames.push({
-                                            ...item,
-                                            categoryTitle: cat.title,
-                                            missing: {
-                                                thumbnail: missingThumb,
-                                                background: missingBg,
-                                                description: missingDesc
-                                            }
-                                        });
+                            if (missingThumb || missingBg || missingDesc) {
+                                missingGames.push({
+                                    ...item,
+                                    categoryTitle: cat.title,
+                                    auditKey: missingGames.length, // Titles can repeat
+                                    missing: {
+                                        thumbnail: missingThumb,
+                                        background: missingBg,
+                                        description: missingDesc
                                     }
-
-                                    // Extract ROM & Archive Domains from item.props
-                                    const romUrls = this.extractRomOrArchiveUrls(item.props);
-                                    if (romUrls.length > 0) {
-                                        romUrls.forEach(u => {
-                                            const dom = this.extractDomain(u);
-                                            if (dom) {
-                                                romDomains[dom] = (romDomains[dom] || 0) + 1;
-                                            }
-                                        });
-                                    } else {
-                                        // If no payload property is defined, track as unknown/local
-                                        romDomains['Local / Relative Path'] = (romDomains['Local / Relative Path'] || 0) + 1;
-                                    }
-
-                                    // Extract Media Domains (Thumbnails & Backgrounds)
-                                    if (item.thumbnail) {
-                                        const dom = this.extractDomain(item.thumbnail);
-                                        if (dom) mediaDomains[dom] = (mediaDomains[dom] || 0) + 1;
-                                    }
-                                    if (item.background) {
-                                        const dom = this.extractDomain(item.background);
-                                        if (dom) mediaDomains[dom] = (mediaDomains[dom] || 0) + 1;
-                                    }
-
-                                    // Parse 'added' timestamp
-                                    let addedTime = item.added ? new Date(item.added) : null;
-                                    let addedDateFormatted = addedTime && !isNaN(addedTime.getTime()) 
-                                        ? addedTime.toLocaleDateString() + ' ' + addedTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) 
-                                        : 'No Timestamp';
-                                    
-                                    if (addedTime && !isNaN(addedTime.getTime())) {
-                                        const yyyy = addedTime.getFullYear();
-                                        const mm = String(addedTime.getMonth() + 1).padStart(2, '0');
-                                        const dd = String(addedTime.getDate()).padStart(2, '0');
-                                        const dateKey = `${yyyy}-${mm}-${dd}`;
-                                        dateCounts[dateKey] = (dateCounts[dateKey] || 0) + 1;
-                                    }
-
-                                    allItems.push({
-                                        ...item,
-                                        categoryTitle: cat.title,
-                                        addedTime: (addedTime && !isNaN(addedTime.getTime())) ? addedTime.getTime() : 0,
-                                        addedDateFormatted
-                                    });
                                 });
                             }
+
+                            // Extract ROM & Archive Domains from item.props
+                            const romUrls = this.extractRomOrArchiveUrls(item.props);
+                            if (romUrls.length > 0) {
+                                romUrls.forEach(u => {
+                                    const dom = this.extractDomain(u);
+                                    if (dom) {
+                                        romDomains[dom] = (romDomains[dom] || 0) + 1;
+                                    }
+                                });
+                            } else {
+                                // e.g. Doom WADs bundled with webЯcade, which are chosen by name
+                                romDomains['Built-in / No ROM URL'] = (romDomains['Built-in / No ROM URL'] || 0) + 1;
+                            }
+
+                            // Extract Media Domains (Thumbnails & Backgrounds)
+                            if (item.thumbnail) {
+                                const dom = this.extractDomain(item.thumbnail);
+                                if (dom) mediaDomains[dom] = (mediaDomains[dom] || 0) + 1;
+                            }
+                            if (item.background) {
+                                const dom = this.extractDomain(item.background);
+                                if (dom) mediaDomains[dom] = (mediaDomains[dom] || 0) + 1;
+                            }
+
+                            // Parse 'added' timestamp
+                            let addedTime = item.added ? new Date(item.added) : null;
+                            let addedDateFormatted = addedTime && !isNaN(addedTime.getTime()) 
+                                ? addedTime.toLocaleDateString() + ' ' + addedTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) 
+                                : 'No Timestamp';
+                            
+                            if (addedTime && !isNaN(addedTime.getTime())) {
+                                const yyyy = addedTime.getFullYear();
+                                const mm = String(addedTime.getMonth() + 1).padStart(2, '0');
+                                const dd = String(addedTime.getDate()).padStart(2, '0');
+                                const dateKey = `${yyyy}-${mm}-${dd}`;
+                                dateCounts[dateKey] = (dateCounts[dateKey] || 0) + 1;
+                            }
+
+                            allItems.push({
+                                ...item,
+                                categoryTitle: cat.title,
+                                addedTime: (addedTime && !isNaN(addedTime.getTime())) ? addedTime.getTime() : 0,
+                                addedDateFormatted
+                            });
                         });
-                    }
+                    });
 
                     Object.keys(systems).forEach(sys => {
                         systems[sys].categories = Array.from(systems[sys].categories);
                     });
 
                     allItems.sort((a, b) => a.addedTime - b.addedTime);
+                    this.feedData = data;
                     this.allItemsList = allItems;
                     this.missingMetadataGames = missingGames;
                     this.romDomainStats = romDomains;
@@ -679,7 +690,7 @@
 
                     this.stats = {
                         totalGames,
-                        totalCategories: data.categories ? data.categories.length : 0,
+                        totalCategories: categories.length,
                         systems,
                         recentItems: [...allItems].sort((a, b) => b.addedTime - a.addedTime).slice(0, 12)
                     };
@@ -760,7 +771,10 @@
                 },
 
                 pickRandomGame() {
-                    if (this.allItemsList.length === 0) return;
+                    if (this.allItemsList.length === 0) {
+                        this.randomGame = null;
+                        return;
+                    }
                     const randomIndex = Math.floor(Math.random() * this.allItemsList.length);
                     this.randomGame = this.allItemsList[randomIndex];
                 },
@@ -780,8 +794,8 @@
                         // Filter by title search term
                         if (this.auditSearch.trim() !== '') {
                             const term = this.auditSearch.toLowerCase();
-                            const titleMatch = game.title && game.title.toLowerCase().includes(term);
-                            const catMatch = game.categoryTitle && game.categoryTitle.toLowerCase().includes(term);
+                            const titleMatch = game.title && String(game.title).toLowerCase().includes(term);
+                            const catMatch = game.categoryTitle && String(game.categoryTitle).toLowerCase().includes(term);
                             return titleMatch || catMatch;
                         }
 
@@ -789,9 +803,14 @@
                     });
                 },
 
-                // Helper to group domains for charts with an 'Other' threshold category
-                groupDomainData(domainCounts, topCount = 5) {
-                    const sorted = Object.entries(domainCounts).sort((a, b) => b[1] - a[1]);
+                // Real hostnames never contain spaces; labels like 'Local / Relative Path' do
+                countHosts(domainCounts) {
+                    return Object.keys(domainCounts).filter(name => !name.includes(' ')).length;
+                },
+
+                // Helper to group counts for charts, combining everything past the top entries
+                groupTopCounts(counts, topCount, otherLabel) {
+                    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
                     if (sorted.length <= topCount) {
                         return {
                             labels: sorted.map(s => s[0]),
@@ -804,11 +823,12 @@
                     const otherSum = remainder.reduce((acc, curr) => acc + curr[1], 0);
 
                     return {
-                        labels: [...top.map(s => s[0]), 'Other Host Domains'],
+                        labels: [...top.map(s => s[0]), otherLabel],
                         data: [...top.map(s => s[1]), otherSum]
                     };
                 },
 
+                // Alpine.raw: destroying through Alpine's reactive wrapper leaves chart animations running
                 renderCharts() {
                     if (!this.isLoaded) return;
 
@@ -817,16 +837,19 @@
                         const elPie = document.getElementById('systemPieChart');
                         if (elPie) {
                             const ctxPie = elPie.getContext('2d');
-                            if (this.pieChartInstance) this.pieChartInstance.destroy();
+                            if (this.pieChartInstance) Alpine.raw(this.pieChartInstance).destroy();
 
-                            const sortedSystems = Object.entries(this.stats.systems).sort((a,b) => b[1].count - a[1].count);
+                            const systemCounts = Object.fromEntries(
+                                Object.entries(this.stats.systems).map(([sys, info]) => [sys, info.count])
+                            );
+                            const systemsGrouped = this.groupTopCounts(systemCounts, 8, 'Other Systems');
                             this.pieChartInstance = new Chart(ctxPie, {
                                 type: 'doughnut',
                                 data: {
-                                    labels: sortedSystems.slice(0, 8).map(s => s[0].toUpperCase()),
+                                    labels: systemsGrouped.labels.map(label => label.toUpperCase()),
                                     datasets: [{
-                                        data: sortedSystems.slice(0, 8).map(s => s[1].count),
-                                        backgroundColor: ['#6366f1', '#ec4899', '#8b5cf6', '#10b981', '#f59e0b', '#3b82f6', '#ef4444', '#64748b'],
+                                        data: systemsGrouped.data,
+                                        backgroundColor: ['#6366f1', '#ec4899', '#8b5cf6', '#10b981', '#f59e0b', '#3b82f6', '#ef4444', '#14b8a6', '#64748b'],
                                         borderWidth: 2,
                                         borderColor: '#0f172a'
                                     }]
@@ -848,7 +871,7 @@
                         const elBar = document.getElementById('timelineBarChart');
                         if (elBar) {
                             const ctxBar = elBar.getContext('2d');
-                            if (this.barChartInstance) this.barChartInstance.destroy();
+                            if (this.barChartInstance) Alpine.raw(this.barChartInstance).destroy();
 
                             const timelineCounts = {};
                             this.allItemsList.forEach(item => {
@@ -859,14 +882,26 @@
                                 }
                             });
 
-                            const sortedDates = Object.keys(timelineCounts).sort();
+                            let sortedDates = Object.keys(timelineCounts).sort();
+                            if (sortedDates.length > 1) {
+                                // Include months with no additions so the time axis is even
+                                const [startYear, startMonth] = sortedDates[0].split('-').map(Number);
+                                const [endYear, endMonth] = sortedDates[sortedDates.length - 1].split('-').map(Number);
+                                const span = (endYear - startYear) * 12 + endMonth - startMonth + 1;
+                                if (span <= 600) { // Skip if a bogus timestamp would create thousands of bars
+                                    sortedDates = Array.from({ length: span }, (_, i) => {
+                                        const m = startMonth - 1 + i;
+                                        return `${startYear + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}`;
+                                    });
+                                }
+                            }
                             this.barChartInstance = new Chart(ctxBar, {
                                 type: 'bar',
                                 data: {
                                     labels: sortedDates.length ? sortedDates : ['No Timestamp Data'],
                                     datasets: [{
                                         label: 'Games Added',
-                                        data: sortedDates.length ? sortedDates.map(d => timelineCounts[d]) : [this.stats.totalGames],
+                                        data: sortedDates.length ? sortedDates.map(d => timelineCounts[d] || 0) : [this.stats.totalGames],
                                         backgroundColor: '#6366f1',
                                         borderRadius: 6
                                     }]
@@ -890,9 +925,9 @@
                         const elRom = document.getElementById('romDomainChart');
                         if (elRom) {
                             const ctxRom = elRom.getContext('2d');
-                            if (this.romChartInstance) this.romChartInstance.destroy();
+                            if (this.romChartInstance) Alpine.raw(this.romChartInstance).destroy();
 
-                            const romGrouped = this.groupDomainData(this.romDomainStats);
+                            const romGrouped = this.groupTopCounts(this.romDomainStats, 5, 'Other Host Domains');
                             this.romChartInstance = new Chart(ctxRom, {
                                 type: 'doughnut',
                                 data: {
@@ -918,9 +953,9 @@
                         const elMedia = document.getElementById('mediaDomainChart');
                         if (elMedia) {
                             const ctxMedia = elMedia.getContext('2d');
-                            if (this.mediaChartInstance) this.mediaChartInstance.destroy();
+                            if (this.mediaChartInstance) Alpine.raw(this.mediaChartInstance).destroy();
 
-                            const mediaGrouped = this.groupDomainData(this.mediaDomainStats);
+                            const mediaGrouped = this.groupTopCounts(this.mediaDomainStats, 5, 'Other Host Domains');
                             this.mediaChartInstance = new Chart(ctxMedia, {
                                 type: 'doughnut',
                                 data: {
