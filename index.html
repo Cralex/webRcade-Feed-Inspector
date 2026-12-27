@@ -171,10 +171,11 @@
                 <button @click="switchTab('audit')" 
                         :class="activeTab === 'audit' ? 'border-indigo-500 text-indigo-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'" 
                         class="pb-3 border-b-2 text-sm transition-all cursor-pointer flex items-center gap-2 px-1">
-                    ⚠️ Metadata Audit
-                    <span x-show="missingMetadataGames.length > 0" 
+                    ⚠️ Feed Audit
+                    <span x-show="missingMetadataGames.length + likelyDuplicates.length > 0" 
+                          :title="`${missingMetadataGames.length} games missing metadata, ${likelyDuplicates.length} likely duplicates`"
                           class="bg-amber-500/20 text-amber-300 text-[10px] px-2 py-0.5 rounded-full border border-amber-500/40" 
-                          x-text="missingMetadataGames.length"></span>
+                          x-text="missingMetadataGames.length + likelyDuplicates.length"></span>
                 </button>
                 <button @click="switchTab('recent')" 
                         :class="activeTab === 'recent' ? 'border-indigo-500 text-indigo-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'" 
@@ -425,8 +426,77 @@
 
             </div>
 
-            <!-- TAB 3: Metadata Audit -->
-            <div x-show="activeTab === 'audit'" class="space-y-6">
+            <!-- TAB 3: Feed Audit -->
+            <div x-show="activeTab === 'audit'" class="flex">
+                <div class="bg-slate-800 p-1 rounded-xl flex gap-1 text-sm font-semibold border border-slate-700/60">
+                    <button @click="auditView = 'metadata'" :class="auditView === 'metadata' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg transition cursor-pointer">Missing Metadata (<span x-text="missingMetadataGames.length.toLocaleString()"></span>)</button>
+                    <button @click="auditView = 'duplicates'" :class="auditView === 'duplicates' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg transition cursor-pointer">Duplicates (<span x-text="likelyDuplicates.length.toLocaleString()"></span>)</button>
+                </div>
+            </div>
+
+            <!-- Feed Audit: Duplicates -->
+            <div x-show="activeTab === 'audit' && auditView === 'duplicates'" class="space-y-6">
+                <div class="bg-slate-900/90 border border-slate-800 p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4">
+                    <div class="max-w-xl">
+                        <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                            <span>👯</span> Duplicate Finder
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-1" x-show="duplicateFilter === 'likely'">Games listed twice in one category, or sharing a title and system but using different ROMs.</p>
+                        <p class="text-xs text-slate-400 mt-1" x-show="duplicateFilter === 'shared'">The same game listed once in each of several categories, such as Favorites. This is usually deliberate, so it isn't counted as an issue.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div class="bg-slate-800 p-1 rounded-xl flex gap-1 text-xs font-semibold border border-slate-700/60">
+                            <button @click="duplicateFilter = 'likely'" :class="duplicateFilter === 'likely' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1.5 rounded-lg transition cursor-pointer">Likely Duplicates (<span x-text="likelyDuplicates.length.toLocaleString()"></span>)</button>
+                            <button @click="duplicateFilter = 'shared'" :class="duplicateFilter === 'shared' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1.5 rounded-lg transition cursor-pointer">In Several Categories (<span x-text="sharedDuplicates.length.toLocaleString()"></span>)</button>
+                        </div>
+                        <input type="text" 
+                               x-model="auditSearch" 
+                               placeholder="Filter game titles..." 
+                               class="bg-slate-800 border border-slate-700/80 rounded-xl px-3.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+
+                <p x-show="filteredDuplicates.length === 0" class="text-center text-sm text-slate-400 py-10"
+                   x-text="auditSearch.trim() ? 'No duplicates match this search.' : duplicateFilter === 'likely' ? '✅ No likely duplicates found.' : 'No games are listed in more than one category.'"></p>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                    <template x-for="group in filteredDuplicates.slice(0, duplicateLimit)" :key="group.key">
+                        <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-xl space-y-3 min-w-0">
+                            <div class="flex items-start justify-between gap-3">
+                                <h4 class="font-bold text-sm text-slate-100 min-w-0 break-words" x-text="group.title"></h4>
+                                <span class="text-[10px] px-2 py-0.5 rounded-md font-medium border flex-shrink-0"
+                                      :class="group.likely ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-slate-800 text-slate-300 border-slate-700'"
+                                      x-text="group.reason"></span>
+                            </div>
+                            <ul class="divide-y divide-slate-800/80 border-t border-slate-800/80">
+                                <template x-for="item in group.items" :key="item.info.key">
+                                    <li class="py-2 text-xs text-slate-400 space-y-0.5">
+                                        <p>
+                                            <span class="text-indigo-400 font-bold uppercase" x-text="item.info.system"></span> ·
+                                            <span class="text-slate-200" x-text="item.info.category"></span> ·
+                                            <span x-text="item.addedDateFormatted"></span>
+                                        </p>
+                                        <!-- Full names often tell versions or regions apart -->
+                                        <p x-show="(item.longTitle || item.title) !== group.title" x-text="item.longTitle || item.title"></p>
+                                        <template x-for="url in item.info.romUrls">
+                                            <p class="font-mono text-[11px] break-all" x-text="url"></p>
+                                        </template>
+                                    </li>
+                                </template>
+                            </ul>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="text-center" x-show="filteredDuplicates.length > duplicateLimit">
+                    <button @click="duplicateLimit += 50" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-5 py-2 rounded-xl text-xs font-semibold cursor-pointer">
+                        Show more (<span x-text="(filteredDuplicates.length - duplicateLimit).toLocaleString()"></span> remaining)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Feed Audit: Missing Metadata -->
+            <div x-show="activeTab === 'audit' && auditView === 'metadata'" class="space-y-6">
                 
                 <!-- Metadata Audit Header & Controls -->
                 <div class="bg-slate-900/90 border border-slate-800 p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4">
@@ -564,6 +634,11 @@
                 missingMetadataGames: [],
                 auditFilter: 'all',
                 auditSearch: '',
+                auditView: 'metadata',
+                likelyDuplicates: [],
+                sharedDuplicates: [],
+                duplicateFilter: 'likely',
+                duplicateLimit: 50,
                 browse: { search: '', system: '', category: '', romHost: '', mediaHost: '', added: '' },
                 browseSort: 'title',
                 browseResults: [],
@@ -715,7 +790,7 @@
                     let romDomains = {};
                     let mediaDomains = {};
 
-                    categories.forEach(cat => {
+                    categories.forEach((cat, categoryIndex) => {
                         if (!Array.isArray(cat.items)) return;
                         cat.items.filter(isObject).forEach(item => {
                             totalGames++;
@@ -793,6 +868,7 @@
                                     key: allItems.length,
                                     system: String(sys),
                                     category: String(cat.title || 'Untitled Category'),
+                                    categoryIndex,
                                     romUrls,
                                     romHosts: romUrls.length ? hostsOf(romUrls) : ['Built-in / No ROM URL'],
                                     mediaHosts: hostsOf([item.thumbnail, item.background]),
@@ -825,6 +901,14 @@
                         mediaHosts: sortNames(Object.keys(mediaDomains))
                     };
                     this.resetBrowse();
+
+                    const duplicates = this.findDuplicates(allItems);
+                    this.likelyDuplicates = duplicates.filter(group => group.likely);
+                    this.sharedDuplicates = duplicates.filter(group => !group.likely);
+                    this.duplicateFilter = 'likely';
+                    this.duplicateLimit = 50;
+                    // Open the audit on whichever list has something to fix
+                    this.auditView = !missingGames.length && this.likelyDuplicates.length ? 'duplicates' : 'metadata';
 
                     // Generate Heatmap Grid & Month Headers
                     this.generateHeatmapData(dateCounts);
@@ -977,6 +1061,67 @@
                             event.native.target.style.cursor = clickable ? 'pointer' : 'default';
                         }
                     };
+                },
+
+                // Groups games that use the same ROM, or share a title and system
+                findDuplicates(items) {
+                    // Some systems run different games from one file, chosen by these properties
+                    const selectors = ['game', 'wadType', 'wadPath', 'autoStartPath'];
+                    const romKey = ({ props, info }) => {
+                        const parts = [...info.romUrls.map(url => url.trim()).sort(), ...selectors.map(name => props?.[name] ?? '')];
+                        return parts.some(part => part !== '') ? JSON.stringify(parts) : null;
+                    };
+                    const titleKey = ({ title, info }) => {
+                        const name = String(title ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+                        return name ? JSON.stringify([info.system, name]) : null;
+                    };
+
+                    // Merge overlapping matches so each game appears in only one group
+                    const entries = items.map(item => ({ item, rom: romKey(item), title: titleKey(item) }));
+                    const parent = entries.map((_, i) => i);
+                    const root = i => {
+                        while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+                        return i;
+                    };
+                    for (const type of ['rom', 'title']) {
+                        const firstSeen = new Map();
+                        entries.forEach((entry, i) => {
+                            const key = entry[type];
+                            if (key === null) return;
+                            if (firstSeen.has(key)) parent[root(i)] = root(firstSeen.get(key));
+                            else firstSeen.set(key, i);
+                        });
+                    }
+                    const groups = new Map();
+                    entries.forEach((entry, i) => {
+                        const id = root(i);
+                        if (!groups.has(id)) groups.set(id, []);
+                        groups.get(id).push(entry);
+                    });
+
+                    return [...groups.values()].filter(group => group.length > 1).map(group => {
+                        const sameRom = group.every(entry => entry.rom === group[0].rom);
+                        const onePerCategory = new Set(group.map(entry => entry.item.info.categoryIndex)).size === group.length;
+                        const likely = !(sameRom && onePerCategory);
+                        return {
+                            key: group[0].item.info.key,
+                            title: String(group[0].item.title || 'Untitled Game'),
+                            items: group.map(entry => entry.item),
+                            likely,
+                            reason: !likely ? `In ${group.length} categories`
+                                : sameRom ? 'Repeated in a category'
+                                : 'Different ROMs'
+                        };
+                    }).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+                },
+
+                get filteredDuplicates() {
+                    const groups = this.duplicateFilter === 'likely' ? this.likelyDuplicates : this.sharedDuplicates;
+                    const term = this.auditSearch.trim().toLowerCase();
+                    if (!term) return groups;
+                    return groups.filter(group => group.items.some(item => 
+                        item.info.searchText.includes(term) || item.info.category.toLowerCase().includes(term)
+                    ));
                 },
 
                 get filteredMissingGames() {

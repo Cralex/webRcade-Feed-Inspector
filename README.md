@@ -11,6 +11,7 @@ Runs entirely in your browser with no backend servers or remote database require
 *   **Multi-Format Support:** Upload raw `.json` files, or drop `.zip` archives / Base64-encoded feed files, including combinations of the two (such as a Base64-encoded `.zip`).
 *   **Library Dashboard:** Instantly view total game counts, categories, and unique emulated systems.
 *   **Game Browser:** Search every game and filter by system, category, ROM host or artwork host. Click a chart segment, heatmap day or system row to see the games behind it.
+*   **Feed Audit:** Find games missing artwork or descriptions, and likely duplicates. Games you've listed in several categories on purpose are kept separate.
 *   **Interactive Charts:** 
     *   **Doughnut Chart:** Breakdown of your top consoles/systems by game volume.
     *   **Timeline Bar Graph:** Visual history of when games were added to your library over time.
