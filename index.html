@@ -483,48 +483,54 @@
                     if (file) this.processFile(file);
                 },
 
-                processFile(file) {
+                async processFile(file) {
                     this.currentFileName = file.name;
-                    const reader = new FileReader();
-                    
-                    if (file.name.endsWith('.zip') || file.type === 'application/zip') {
-                        reader.onload = async (e) => {
-                            try {
-                                const zip = new JSZip();
-                                const contents = await zip.loadAsync(e.target.result);
-                                const jsonFileName = Object.keys(contents.files).find(fn => fn.endsWith('.json'));
-                                if (!jsonFileName) throw new Error('No JSON file found inside ZIP archive.');
-                                const jsonText = await contents.files[jsonFileName].async('text');
-                                this.parseContent(jsonText);
-                            } catch (err) {
-                                alert('Error reading ZIP file: ' + err.message);
-                                console.error(err);
-                            }
-                        };
-                        reader.readAsArrayBuffer(file);
-                    } else {
-                        reader.onload = (e) => this.parseContent(e.target.result);
-                        reader.readAsText(file);
+                    try {
+                        const bytes = new Uint8Array(await file.arrayBuffer());
+                        this.processFeed(await this.decodeFeed(bytes));
+                    } catch (err) {
+                        alert('Could not load feed: ' + err.message);
+                        console.error(err);
                     }
                 },
 
-                async parseContent(rawText) {
-                    let text = rawText.trim();
-                    // Attempt Base64 decode if string doesn't start with JSON syntax
-                    if (!text.startsWith('{') && !text.startsWith('[')) {
-                        try { 
-                            text = atob(text); 
-                        } catch (e) {
-                            // Leave as is if not valid base64
+                // Unwraps ZIP and Base64 layers (in any order) until JSON is reached.
+                // Formats are detected from the content, not the file extension.
+                async decodeFeed(bytes) {
+                    const maxLayers = 4;
+                    for (let layer = 0; layer <= maxLayers; layer++) {
+                        // ZIP files start with "PK\x03\x04"
+                        if (bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04) {
+                            bytes = await this.unzipFeed(bytes);
+                            continue;
                         }
+
+                        const text = new TextDecoder().decode(bytes).trim();
+                        if (!text) throw new Error('Feed is empty.');
+                        if (text.startsWith('{') || text.startsWith('[')) {
+                            return JSON.parse(text);
+                        }
+
+                        let binary;
+                        try {
+                            binary = atob(text);
+                        } catch (e) {
+                            throw new Error('File is not valid JSON, ZIP, or Base64.');
+                        }
+                        // Keep the decoded data as bytes so ZIPs and UTF-8 text survive intact
+                        bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
                     }
-                    try {
-                        const data = JSON.parse(text);
-                        this.processFeed(data);
-                    } catch (err) {
-                        alert('Could not parse feed content as valid JSON or Base64 JSON.');
-                        console.error(err);
-                    }
+                    throw new Error('Too many nested ZIP/Base64 layers.');
+                },
+
+                async unzipFeed(bytes) {
+                    const zip = await JSZip.loadAsync(bytes);
+                    // Skip folders and the metadata files macOS adds to archives
+                    const files = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX/'));
+                    const feedFile = files.find(f => f.name.toLowerCase().endsWith('.json')) 
+                        || (files.length === 1 ? files[0] : null);
+                    if (!feedFile) throw new Error('No JSON file found inside ZIP archive.');
+                    return feedFile.async('uint8array');
                 },
 
                 // Helper to extract domain/hostname safely from any URL string or recognize local relative path
