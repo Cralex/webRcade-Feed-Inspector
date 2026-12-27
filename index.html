@@ -158,6 +158,11 @@
                         class="pb-3 border-b-2 text-sm transition-all cursor-pointer flex items-center gap-2 px-1">
                     📊 Overview & Charts
                 </button>
+                <button @click="switchTab('browse')" 
+                        :class="activeTab === 'browse' ? 'border-indigo-500 text-indigo-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'" 
+                        class="pb-3 border-b-2 text-sm transition-all cursor-pointer flex items-center gap-2 px-1">
+                    🔎 Browse Games
+                </button>
                 <button @click="switchTab('domains')" 
                         :class="activeTab === 'domains' ? 'border-indigo-500 text-indigo-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'" 
                         class="pb-3 border-b-2 text-sm transition-all cursor-pointer flex items-center gap-2 px-1">
@@ -235,8 +240,9 @@
 
                                 <template x-for="day in heatmapDays">
                                     <div :class="getHeatmapColorClass(day.count)" 
-                                         class="aspect-square rounded-[2px] transition-all duration-150 hover:scale-125 hover:z-10 hover:ring-2 hover:ring-white cursor-pointer relative"
-                                         :style="`grid-row: ${day.weekday + 2}; grid-column: ${day.week + 2}`"
+                                         class="aspect-square rounded-[2px] transition-all duration-150 hover:scale-125 hover:z-10 hover:ring-2 hover:ring-white relative"
+                                         :style="`grid-row: ${day.weekday + 2}; grid-column: ${day.week + 2}; cursor: ${day.count ? 'pointer' : 'default'}`"
+                                         @click="if (day.count) openBrowse({ added: day.date })"
                                          :title="formatTooltip(day.date, day.count)">
                                     </div>
                                 </template>
@@ -259,6 +265,113 @@
 
                     </div>
 
+                </div>
+            </div>
+
+            <!-- Browse Games (also opened by clicking charts, heatmap days and system rows) -->
+            <div x-show="activeTab === 'browse'" x-effect="updateBrowseResults()" class="space-y-4">
+
+                <!-- Search & Filters -->
+                <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-4">
+                    <input type="search" 
+                           x-model.debounce.150ms="browse.search" 
+                           placeholder="Search game titles..." 
+                           aria-label="Search game titles"
+                           class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+                    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                        <label class="space-y-1 text-[11px] text-slate-400 font-medium min-w-0">
+                            <span>System</span>
+                            <select x-model="browse.system" class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <option value="">All</option>
+                                <template x-for="opt in browseOptions.systems" :key="opt">
+                                    <option :value="opt" x-text="opt"></option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="space-y-1 text-[11px] text-slate-400 font-medium min-w-0">
+                            <span>Category</span>
+                            <select x-model="browse.category" class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <option value="">All</option>
+                                <template x-for="opt in browseOptions.categories" :key="opt">
+                                    <option :value="opt" x-text="opt"></option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="space-y-1 text-[11px] text-slate-400 font-medium min-w-0">
+                            <span>ROM host</span>
+                            <select x-model="browse.romHost" class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <option value="">All</option>
+                                <template x-for="opt in browseOptions.romHosts" :key="opt">
+                                    <option :value="opt" x-text="opt"></option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="space-y-1 text-[11px] text-slate-400 font-medium min-w-0">
+                            <span>Artwork host</span>
+                            <select x-model="browse.mediaHost" class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <option value="">All</option>
+                                <template x-for="opt in browseOptions.mediaHosts" :key="opt">
+                                    <option :value="opt" x-text="opt"></option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="space-y-1 text-[11px] text-slate-400 font-medium min-w-0">
+                            <span>Sort by</span>
+                            <select x-model="browseSort" class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <option value="title">Title</option>
+                                <option value="newest">Newest first</option>
+                                <option value="oldest">Oldest first</option>
+                                <option value="system">System</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                        <span aria-live="polite"><strong class="text-slate-200" x-text="browseResults.length.toLocaleString()"></strong> of <span x-text="stats.totalGames.toLocaleString()"></span> games</span>
+                        <button x-show="browse.added" @click="browse.added = ''" title="Remove date filter"
+                                class="bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-lg cursor-pointer hover:bg-emerald-500/25">
+                            Added <span x-text="browse.added"></span> ✕
+                        </button>
+                        <button x-show="Object.values(browse).some(v => v !== '')" @click="resetBrowse()" class="text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer">Clear all filters</button>
+                    </div>
+                </div>
+
+                <p x-show="browseResults.length === 0" class="text-center text-sm text-slate-400 py-10">No games match these filters.</p>
+
+                <!-- Results -->
+                <div x-show="browseResults.length > 0" class="bg-slate-900/90 border border-slate-800 rounded-2xl divide-y divide-slate-800/80 overflow-hidden">
+                    <template x-for="item in browseResults.slice(0, browseLimit)" :key="item.info.key">
+                        <details class="group">
+                            <summary class="flex items-center gap-4 p-3 cursor-pointer list-none hover:bg-slate-800/30 transition-colors">
+                                <img loading="lazy" :src="item.thumbnail || noCoverImage" @error="$el.src = noCoverImage" alt=""
+                                     class="w-12 h-12 object-cover rounded-lg bg-slate-800 border border-slate-700/60 flex-shrink-0">
+                                <div class="min-w-0 flex-1">
+                                    <h4 class="font-bold text-sm text-slate-100 truncate" x-text="item.title || 'Untitled Game'"></h4>
+                                    <p class="text-xs text-slate-400 truncate">
+                                        <span class="text-indigo-400 font-bold uppercase" x-text="item.info.system"></span> · <span x-text="item.info.category"></span>
+                                    </p>
+                                </div>
+                                <span class="hidden sm:block text-[11px] text-slate-400 font-mono flex-shrink-0" x-text="item.addedDateFormatted"></span>
+                                <span class="text-slate-500 transition-transform group-open:rotate-90 flex-shrink-0">▸</span>
+                            </summary>
+                            <div class="px-4 pb-4 sm:pl-19 space-y-2 text-xs text-slate-400">
+                                <p class="leading-relaxed whitespace-pre-line" x-text="item.description || 'No description provided in feed.'"></p>
+                                <p class="sm:hidden">Added: <span x-text="item.addedDateFormatted"></span></p>
+                                <div>
+                                    <span class="font-semibold text-slate-300">ROM files</span>
+                                    <span x-show="item.info.romUrls.length === 0">— built-in or none listed</span>
+                                    <template x-for="url in item.info.romUrls">
+                                        <p class="font-mono text-[11px] break-all mt-1" x-text="url"></p>
+                                    </template>
+                                </div>
+                            </div>
+                        </details>
+                    </template>
+                </div>
+
+                <div class="text-center" x-show="browseResults.length > browseLimit">
+                    <button @click="browseLimit += 100" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-5 py-2 rounded-xl text-xs font-semibold cursor-pointer">
+                        Show more (<span x-text="(browseResults.length - browseLimit).toLocaleString()"></span> remaining)
+                    </button>
                 </div>
             </div>
 
@@ -417,7 +530,7 @@
                         </thead>
                         <tbody class="divide-y divide-slate-800/80">
                             <template x-for="(data, sys) in stats.systems">
-                                <tr class="hover:bg-slate-800/30 transition-colors">
+                                <tr class="hover:bg-slate-800/30 transition-colors cursor-pointer" @click="openBrowse({ system: sys })" title="Browse these games">
                                     <td class="p-4 font-bold uppercase text-indigo-300 font-mono" x-text="sys"></td>
                                     <td class="p-4 font-semibold text-slate-200" x-text="data.count.toLocaleString()"></td>
                                     <td class="p-4 text-slate-400 text-xs" x-text="data.categories.join(', ')"></td>
@@ -451,6 +564,11 @@
                 missingMetadataGames: [],
                 auditFilter: 'all',
                 auditSearch: '',
+                browse: { search: '', system: '', category: '', romHost: '', mediaHost: '', added: '' },
+                browseSort: 'title',
+                browseResults: [],
+                browseLimit: 100,
+                browseOptions: { systems: [], categories: [], romHosts: [], mediaHosts: [] },
                 randomGame: null,
                 heatmapDays: [],
                 monthHeaders: [],
@@ -657,16 +775,30 @@
                                 ? addedTime.toLocaleDateString() + ' ' + addedTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) 
                                 : 'No Timestamp';
                             
+                            let addedKey = '';
                             if (addedTime && !isNaN(addedTime.getTime())) {
                                 const yyyy = addedTime.getFullYear();
                                 const mm = String(addedTime.getMonth() + 1).padStart(2, '0');
                                 const dd = String(addedTime.getDate()).padStart(2, '0');
                                 const dateKey = `${yyyy}-${mm}-${dd}`;
                                 dateCounts[dateKey] = (dateCounts[dateKey] || 0) + 1;
+                                addedKey = dateKey;
                             }
 
+                            const hostsOf = urls => [...new Set(urls.map(u => this.extractDomain(u)).filter(Boolean))];
                             allItems.push({
                                 ...item,
+                                // Precomputed values for the Browse tab
+                                info: {
+                                    key: allItems.length,
+                                    system: String(sys),
+                                    category: String(cat.title || 'Untitled Category'),
+                                    romUrls,
+                                    romHosts: romUrls.length ? hostsOf(romUrls) : ['Built-in / No ROM URL'],
+                                    mediaHosts: hostsOf([item.thumbnail, item.background]),
+                                    addedKey,
+                                    searchText: `${item.title || ''} ${item.longTitle || ''}`.toLowerCase()
+                                },
                                 categoryTitle: cat.title,
                                 addedTime: (addedTime && !isNaN(addedTime.getTime())) ? addedTime.getTime() : 0,
                                 addedDateFormatted
@@ -684,6 +816,15 @@
                     this.missingMetadataGames = missingGames;
                     this.romDomainStats = romDomains;
                     this.mediaDomainStats = mediaDomains;
+
+                    const sortNames = names => [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                    this.browseOptions = {
+                        systems: sortNames(Object.keys(systems)),
+                        categories: sortNames(allItems.map(item => item.info.category)),
+                        romHosts: sortNames(Object.keys(romDomains)),
+                        mediaHosts: sortNames(Object.keys(mediaDomains))
+                    };
+                    this.resetBrowse();
 
                     // Generate Heatmap Grid & Month Headers
                     this.generateHeatmapData(dateCounts);
@@ -784,6 +925,60 @@
                     this.$nextTick(() => this.renderCharts());
                 },
 
+                resetBrowse() {
+                    this.browse = { search: '', system: '', category: '', romHost: '', mediaHost: '', added: '' };
+                },
+
+                // Show the Browse tab with only the given filters applied
+                openBrowse(filters) {
+                    this.resetBrowse();
+                    Object.assign(this.browse, filters);
+                    this.switchTab('browse');
+                },
+
+                // Runs through x-effect whenever the feed, a filter or the sort order changes
+                updateBrowseResults() {
+                    const { search, system, category, romHost, mediaHost, added } = this.browse;
+                    const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
+
+                    // Alpine.raw skips reactive tracking of every game, which is slow for large feeds
+                    const results = Alpine.raw(this.allItemsList).filter(({ info }) =>
+                        (!system || info.system === system) &&
+                        (!category || info.category === category) &&
+                        (!romHost || info.romHosts.includes(romHost)) &&
+                        (!mediaHost || info.mediaHosts.includes(mediaHost)) &&
+                        info.addedKey.startsWith(added) && // YYYY-MM or YYYY-MM-DD
+                        terms.every(term => info.searchText.includes(term))
+                    );
+
+                    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+                    const byTitle = (a, b) => collator.compare(a.title || '', b.title || '');
+                    const sorters = {
+                        title: byTitle,
+                        newest: (a, b) => b.addedTime - a.addedTime || byTitle(a, b),
+                        // Games without a timestamp go last
+                        oldest: (a, b) => (a.addedTime || Infinity) - (b.addedTime || Infinity) || byTitle(a, b),
+                        system: (a, b) => collator.compare(a.info.system, b.info.system) || byTitle(a, b)
+                    };
+                    this.browseResults = results.sort(sorters[this.browseSort]);
+                    this.browseLimit = 100;
+                },
+
+                // Chart.js options that make chart segments open the Browse tab.
+                // getFilters gets the segment index and returns filters, or nothing to ignore the click.
+                clickableChart(getFilters) {
+                    return {
+                        onClick: (event, elements) => {
+                            const filters = elements.length ? getFilters(elements[0].index) : null;
+                            if (filters) this.openBrowse(filters);
+                        },
+                        onHover: (event, elements) => {
+                            const clickable = elements.length > 0 && getFilters(elements[0].index);
+                            event.native.target.style.cursor = clickable ? 'pointer' : 'default';
+                        }
+                    };
+                },
+
                 get filteredMissingGames() {
                     return this.missingMetadataGames.filter(game => {
                         // Filter by attribute type
@@ -813,6 +1008,7 @@
                     const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
                     if (sorted.length <= topCount) {
                         return {
+                            keys: sorted.map(s => s[0]),
                             labels: sorted.map(s => s[0]),
                             data: sorted.map(s => s[1])
                         };
@@ -823,6 +1019,7 @@
                     const otherSum = remainder.reduce((acc, curr) => acc + curr[1], 0);
 
                     return {
+                        keys: top.map(s => s[0]), // No key for the combined 'other' entry
                         labels: [...top.map(s => s[0]), otherLabel],
                         data: [...top.map(s => s[1]), otherSum]
                     };
@@ -855,6 +1052,7 @@
                                     }]
                                 },
                                 options: {
+                                    ...this.clickableChart(i => systemsGrouped.keys[i] && { system: systemsGrouped.keys[i] }),
                                     responsive: true,
                                     maintainAspectRatio: false,
                                     plugins: { 
@@ -907,6 +1105,7 @@
                                     }]
                                 },
                                 options: {
+                                    ...this.clickableChart(i => sortedDates[i] && { added: sortedDates[i] }),
                                     responsive: true,
                                     maintainAspectRatio: false,
                                     plugins: { legend: { display: false } },
@@ -940,6 +1139,7 @@
                                     }]
                                 },
                                 options: {
+                                    ...this.clickableChart(i => romGrouped.keys[i] && { romHost: romGrouped.keys[i] }),
                                     responsive: true,
                                     maintainAspectRatio: false,
                                     plugins: {
@@ -968,6 +1168,7 @@
                                     }]
                                 },
                                 options: {
+                                    ...this.clickableChart(i => mediaGrouped.keys[i] && { mediaHost: mediaGrouped.keys[i] }),
                                     responsive: true,
                                     maintainAspectRatio: false,
                                     plugins: {
