@@ -172,10 +172,10 @@
                         :class="activeTab === 'audit' ? 'border-indigo-500 text-indigo-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'" 
                         class="pb-3 border-b-2 text-sm transition-all cursor-pointer flex items-center gap-2 px-1">
                     ⚠️ Feed Audit
-                    <span x-show="missingMetadataGames.length + likelyDuplicates.length > 0" 
-                          :title="`${missingMetadataGames.length} games missing metadata, ${likelyDuplicates.length} likely duplicates`"
+                    <span x-show="auditIssueCount > 0" 
+                          :title="`${countIssues(healthProblems)} feed problems, ${missingMetadataGames.length} games missing metadata, ${likelyDuplicates.length} likely duplicates`"
                           class="bg-amber-500/20 text-amber-300 text-[10px] px-2 py-0.5 rounded-full border border-amber-500/40" 
-                          x-text="missingMetadataGames.length + likelyDuplicates.length"></span>
+                          x-text="auditIssueCount"></span>
                 </button>
                 <button @click="switchTab('recent')" 
                         :class="activeTab === 'recent' ? 'border-indigo-500 text-indigo-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'" 
@@ -428,10 +428,52 @@
 
             <!-- TAB 3: Feed Audit -->
             <div x-show="activeTab === 'audit'" class="flex">
-                <div class="bg-slate-800 p-1 rounded-xl flex gap-1 text-sm font-semibold border border-slate-700/60">
+                <div class="bg-slate-800 p-1 rounded-xl flex flex-wrap gap-1 text-sm font-semibold border border-slate-700/60">
+                    <button @click="auditView = 'health'" :class="auditView === 'health' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg transition cursor-pointer">Feed Health (<span x-text="countIssues(healthProblems).toLocaleString()"></span>)</button>
                     <button @click="auditView = 'metadata'" :class="auditView === 'metadata' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg transition cursor-pointer">Missing Metadata (<span x-text="missingMetadataGames.length.toLocaleString()"></span>)</button>
                     <button @click="auditView = 'duplicates'" :class="auditView === 'duplicates' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg transition cursor-pointer">Duplicates (<span x-text="likelyDuplicates.length.toLocaleString()"></span>)</button>
                 </div>
+            </div>
+
+            <!-- Feed Audit: Health -->
+            <div x-show="activeTab === 'audit' && auditView === 'health'" class="space-y-6">
+                <div class="bg-slate-900/90 border border-slate-800 p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4">
+                    <div class="max-w-xl">
+                        <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                            <span>🩺</span> Feed Health Check
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-1" x-show="healthFilter === 'problems'">Things that keep games, categories or the whole feed from showing up in webЯcade.</p>
+                        <p class="text-xs text-slate-400 mt-1" x-show="healthFilter === 'warnings'">Things worth a look that may be fine in your setup, so they aren't counted as issues.</p>
+                    </div>
+                    <div class="bg-slate-800 p-1 rounded-xl flex gap-1 text-xs font-semibold border border-slate-700/60">
+                        <button @click="healthFilter = 'problems'" :class="healthFilter === 'problems' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1.5 rounded-lg transition cursor-pointer">Problems (<span x-text="countIssues(healthProblems).toLocaleString()"></span>)</button>
+                        <button @click="healthFilter = 'warnings'" :class="healthFilter === 'warnings' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1.5 rounded-lg transition cursor-pointer">Warnings (<span x-text="countIssues(healthWarnings).toLocaleString()"></span>)</button>
+                    </div>
+                </div>
+
+                <p x-show="(healthFilter === 'problems' ? healthProblems : healthWarnings).length === 0" class="text-center text-sm text-slate-400 py-10"
+                   x-text="healthFilter === 'problems' ? '✅ No problems found.' : '✅ No warnings.'"></p>
+
+                <template x-for="group in (healthFilter === 'problems' ? healthProblems : healthWarnings)" :key="group.title">
+                    <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-xl space-y-3">
+                        <div>
+                            <h4 class="font-bold text-sm text-slate-100"><span x-text="group.title"></span> <span class="text-slate-400 font-medium" x-text="`(${group.entries.length.toLocaleString()})`"></span></h4>
+                            <p class="text-xs text-slate-400 mt-0.5" x-text="group.help"></p>
+                        </div>
+                        <ul class="divide-y divide-slate-800/80 border-t border-slate-800/80">
+                            <template x-for="entry in group.entries.slice(0, group.limit)">
+                                <li class="py-2 text-xs text-slate-400">
+                                    <span class="text-slate-200 font-semibold" x-text="entry.name"></span>
+                                    <span x-show="entry.place" x-text="'· ' + entry.place"></span>
+                                    <p class="font-mono text-[11px] break-all" x-show="entry.detail" x-text="entry.detail"></p>
+                                </li>
+                            </template>
+                        </ul>
+                        <button x-show="group.entries.length > group.limit" @click="group.limit += 100" class="text-indigo-400 hover:text-indigo-300 text-xs font-semibold cursor-pointer">
+                            Show more (<span x-text="(group.entries.length - group.limit).toLocaleString()"></span> remaining)
+                        </button>
+                    </div>
+                </template>
             </div>
 
             <!-- Feed Audit: Duplicates -->
@@ -617,6 +659,40 @@
 
     <!-- JavaScript Application Logic -->
     <script>
+        // Known webЯcade system types, grouped by the property each one must have. Games without
+        // that property are silently left out by webЯcade. From webrcade-app-common's
+        // src/apps/applist.js (December 2026). Newer types don't have to be added: unfamiliar
+        // ones only get a warning, unless they look like a misspelling of a known type.
+        const WEBRCADE_TYPES = {
+            rom: `
+                2600 32x 5200 7800 a5200 arcade arcade-capcom arcade-konami astrocade coleco colem fbneo-arcade
+                fbneo-capcom fbneo-konami fbneo-neogeo fceux gb gba gbc genesis genplusgx-gg genplusgx-md
+                genplusgx-sg genplusgx-sms gg jaguar javatari js7800 lnx mednafen-lnx mednafen-ngc mednafen-ngp
+                mednafen-pce mednafen-sgx mednafen-vb mednafen-ws mednafen-wsc n64 nds neogeo nes ngc ngp
+                parallel-n64 pce pokemini retro-5200 retro-fceumm retro-genplusgx-gg retro-genplusgx-md
+                retro-genplusgx-sg retro-genplusgx-sms retro-mame-astrocade retro-mednafen-lynx
+                retro-mednafen-ngp retro-mednafen-npc retro-mednafen-pce retro-mednafen-sgx retro-mednafen-vb
+                retro-mednafen-ws retro-mednafen-wsc retro-melonds retro-mgba-gba retro-mupen64plus-next
+                retro-picodrive-32x retro-pokemini retro-prosystem retro-sameboy-gb retro-sameboy-gbc
+                retro-snes9x retro-stella retro-stella-latest retro-virtual-jaguar sg1000 sgx sms snes snes9x
+                vb vba-m-gb vba-m-gba vba-m-gbc ws wsc
+            `,
+            discs: `
+                32xcd 3do beetle-pcfx beetle-psx cdi dreamcast jaguarcd neogeocd pcecd pcfx psp psx
+                retro-flycast retro-genplusgx-segacd retro-mame-cdi retro-neocd retro-opera retro-pce-fast
+                retro-picodrive-32xcd retro-ppsspp retro-virtual-jaguar-cd retro-yabause saturn segacd
+            `,
+            media: `apple2 apple2gs commodore-c64 retro-commodore-c64 retro-mame-apple2 retro-mame-apple2gs`,
+            archive: `dos quake retro-dosbox-pure scumm scummvm tyrquake`,
+            game: `doom prboom`,
+        };
+        const REQUIRED_PROPERTY = new Map(Object.entries(WEBRCADE_TYPES).flatMap(
+            ([property, types]) => types.trim().split(/\s+/).map(type => [type, property])
+        ));
+
+        const normalizeType = type => type.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const TYPE_BY_NORMALIZED_NAME = new Map([...REQUIRED_PROPERTY.keys()].map(type => [normalizeType(type), type]));
+
         function feedApp() {
             return {
                 isLoaded: false,
@@ -635,6 +711,9 @@
                 auditFilter: 'all',
                 auditSearch: '',
                 auditView: 'metadata',
+                healthProblems: [],
+                healthWarnings: [],
+                healthFilter: 'problems',
                 likelyDuplicates: [],
                 sharedDuplicates: [],
                 duplicateFilter: 'likely',
@@ -782,7 +861,7 @@
                     const isBlank = v => typeof v !== 'string' || v.trim() === '';
                     const categories = data.categories.filter(isObject);
                     let totalGames = 0;
-                    let systems = {};
+                    let systems = Object.create(null); // No built-in names to clash with odd system types
                     let allItems = [];
                     let dateCounts = {};
                     let missingGames = [];
@@ -907,8 +986,16 @@
                     this.sharedDuplicates = duplicates.filter(group => !group.likely);
                     this.duplicateFilter = 'likely';
                     this.duplicateLimit = 50;
-                    // Open the audit on whichever list has something to fix
-                    this.auditView = !missingGames.length && this.likelyDuplicates.length ? 'duplicates' : 'metadata';
+
+                    const health = this.checkHealth(data);
+                    this.healthProblems = health.problems;
+                    this.healthWarnings = health.warnings;
+                    this.healthFilter = 'problems';
+
+                    // Open the audit on the first list that has something to fix
+                    this.auditView = this.healthProblems.length ? 'health'
+                        : !missingGames.length && this.likelyDuplicates.length ? 'duplicates'
+                        : 'metadata';
 
                     // Generate Heatmap Grid & Month Headers
                     this.generateHeatmapData(dateCounts);
@@ -1061,6 +1148,121 @@
                             event.native.target.style.cursor = clickable ? 'pointer' : 'default';
                         }
                     };
+                },
+
+                countIssues(groups) {
+                    return groups.reduce((total, group) => total + group.entries.length, 0);
+                },
+
+                get auditIssueCount() {
+                    return this.countIssues(this.healthProblems) + this.missingMetadataGames.length + this.likelyDuplicates.length;
+                },
+
+                // Checks the original feed data against the rules webЯcade applies when loading it
+                checkHealth(data) {
+                    const groups = { problems: new Map(), warnings: new Map() };
+                    const report = (level, title, help, name, place = '', detail = '') => {
+                        if (!groups[level].has(title)) groups[level].set(title, { title, help, entries: [], limit: 50 });
+                        groups[level].get(title).entries.push({ name, place, detail });
+                    };
+                    const problem = (...args) => report('problems', ...args);
+                    const warning = (...args) => report('warnings', ...args);
+                    const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+                    const isEmpty = v => !v || v.length === 0;
+                    const preview = v => (JSON.stringify(v) ?? '').slice(0, 200);
+
+                    if (data.title === undefined) {
+                        problem('Feed has no title', 'webЯcade refuses to load a feed without a title.', 'Feed');
+                    }
+
+                    data.categories.forEach((cat, c) => {
+                        const position = `Category ${c + 1}`;
+                        if (!isObject(cat)) {
+                            problem('Malformed category', 'This can stop the whole feed from loading.', position, '', preview(cat));
+                            return;
+                        }
+                        const category = String(cat.title || position);
+                        if (cat.title === undefined) {
+                            problem('Category has no title', 'webЯcade leaves out the category and all its games.', position);
+                        }
+                        if (cat.items === undefined || (Array.isArray(cat.items) && cat.items.length === 0)) {
+                            problem('Empty category', 'webЯcade hides categories that have no games.', category);
+                            return;
+                        }
+                        if (!Array.isArray(cat.items)) {
+                            problem('Malformed category', 'This can stop the whole feed from loading.', category, '', `items: ${preview(cat.items)}`);
+                            return;
+                        }
+                        cat.items.forEach((item, i) => this.checkGameHealth(item, `Game ${i + 1}`, category, { problem, warning, isObject, isEmpty, preview }));
+                    });
+
+                    return { problems: [...groups.problems.values()], warnings: [...groups.warnings.values()] };
+                },
+
+                checkGameHealth(item, position, category, { problem, warning, isObject, isEmpty, preview }) {
+                    const leftOut = 'webЯcade leaves out these games.';
+                    if (!isObject(item)) {
+                        problem('Malformed game entry', leftOut, position, category, preview(item));
+                        return;
+                    }
+                    const name = String(item.title || position);
+                    const place = item.type ? `${category} · ${String(item.type).toUpperCase()}` : category;
+
+                    if (isEmpty(item.title)) {
+                        problem('Game has no title', leftOut, name, place);
+                    } else if (typeof item.title !== 'string') {
+                        problem('Game title is not text', 'This can stop the whole feed from loading. Put the title in quotes.', name, place);
+                    }
+
+                    if (isEmpty(item.type)) {
+                        problem('Game has no system type', leftOut, name, place);
+                    } else if (typeof item.type !== 'string') {
+                        problem('System type is not text', leftOut, name, category, `type: ${preview(item.type)}`);
+                    } else {
+                        const props = isObject(item.props) ? item.props : {};
+                        const property = REQUIRED_PROPERTY.get(item.type);
+                        const suggestion = TYPE_BY_NORMALIZED_NAME.get(normalizeType(item.type));
+
+                        if (property) {
+                            const blankDisks = property === 'media' && props.saveDisks > 0; // Computers can start with only save disks
+                            if (isEmpty(props[property]) && !blankDisks) {
+                                problem('No game file', 'webЯcade leaves out games without the file property their system needs.', name, place, `missing: props.${property}`);
+                            }
+                        } else if (suggestion) {
+                            problem('Misspelled system type', 'webЯcade leaves out these games. Types must match exactly, including capitals and dashes.', name, category, `"${item.type}" should be "${suggestion}"`);
+                        } else {
+                            warning(`Unfamiliar system type: ${item.type}`, 'This may be a system newer than this inspector, or one that only some versions of webЯcade support. If not, check the spelling.', name, category);
+                            if (Object.keys(WEBRCADE_TYPES).every(key => isEmpty(props[key]))) {
+                                problem('No game file', 'webЯcade leaves out games without the file property their system needs.', name, place, `none of: ${Object.keys(WEBRCADE_TYPES).join(', ')}`);
+                            }
+                        }
+                    }
+
+                    for (const key of ['thumbnail', 'background']) {
+                        if (item[key] && typeof item[key] !== 'string') {
+                            problem('Artwork address is not text', leftOut, name, place, `${key}: ${preview(item[key])}`);
+                        }
+                    }
+
+                    const urls = [...this.extractRomOrArchiveUrls(item.props), item.thumbnail, item.background]
+                        .filter(url => typeof url === 'string').map(url => url.trim());
+                    for (const url of new Set(urls)) {
+                        if (/^(file:|blob:|[a-z]:\\)/i.test(url)) {
+                            warning('File on one computer', 'These addresses only work on the computer they came from, if at all.', name, place, url);
+                        } else if (/^https?:/i.test(url)) {
+                            let parsed;
+                            try {
+                                parsed = new URL(url);
+                            } catch (e) {
+                                warning('Invalid address', 'These web addresses are malformed.', name, place, url);
+                                continue;
+                            }
+                            // Browsers allow http for the local computer
+                            if (parsed.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
+                                warning('Insecure http:// address', 'When webЯcade runs over https, browsers may block these. Use https if the host supports it.', name, place, url);
+                            }
+                        }
+                    }
                 },
 
                 // Groups games that use the same ROM, or share a title and system
