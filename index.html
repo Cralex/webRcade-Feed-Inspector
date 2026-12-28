@@ -61,8 +61,13 @@
                     webЯcade <span class="text-indigo-400 font-light">Feed Inspector</span>
                 </h1>
             </div>
-            <div class="flex items-center gap-3" x-show="isLoaded">
+            <div class="flex flex-wrap items-center gap-3" x-show="isLoaded">
                 <span class="text-xs text-slate-400 font-mono bg-slate-800/80 border border-slate-700/60 px-3 py-1.5 rounded-lg truncate max-w-xs" x-text="currentFileName"></span>
+                <button @click="toggleRemember()" :aria-pressed="rememberFeed"
+                        :title="rememberFeed ? 'Delete the saved copy from this browser' : 'Save a copy in this browser and reopen it next time. Avoid this on shared computers.'"
+                        :class="rememberFeed ? 'text-emerald-300 border-emerald-500/40' : 'text-slate-300 border-slate-700'"
+                        class="bg-slate-800 hover:bg-slate-700 border px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+                        x-text="rememberFeed ? '🗑️ Forget Saved Feed' : '💾 Remember Feed'"></button>
                 <label class="bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/50 px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow transition-all cursor-pointer flex items-center gap-2 active:scale-95">
                     <span>📂 Load New Feed</span>
                     <input type="file" @change="loadFromFile" accept=".json,.zip,.txt" class="hidden">
@@ -221,26 +226,42 @@
                         </h3>
                         <!-- Timeline Mode Toggle -->
                         <div class="bg-slate-800/90 p-1 rounded-lg flex gap-1 text-xs font-semibold border border-slate-700/50">
-                            <button @click="timelineView = 'bar'" :class="timelineView === 'bar' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1 rounded-md transition cursor-pointer">Monthly Bar</button>
-                            <button @click="timelineView = 'heatmap'" :class="timelineView === 'heatmap' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1 rounded-md transition cursor-pointer">Activity Grid</button>
+                            <button @click="setTimelineView('bar')" :class="timelineView === 'bar' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1 rounded-md transition cursor-pointer">Monthly Bar</button>
+                            <button @click="setTimelineView('growth')" :class="timelineView === 'growth' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1 rounded-md transition cursor-pointer">Library Size</button>
+                            <button @click="setTimelineView('heatmap')" :class="timelineView === 'heatmap' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-3 py-1 rounded-md transition cursor-pointer">Activity Grid</button>
                         </div>
                     </div>
 
-                    <!-- Mode A: Monthly Bar Chart -->
-                    <div class="relative flex-1 min-h-[280px]" x-show="timelineView === 'bar'">
+                    <!-- Mode A: Monthly Bar Chart or Library Size Line -->
+                    <div class="relative flex-1 min-h-[280px]" x-show="timelineView !== 'heatmap'">
                         <canvas id="timelineBarChart"></canvas>
                     </div>
+                    <p class="text-[11px] text-slate-400 pt-2" x-show="timelineView === 'growth' && undatedCount > 0">
+                        Not included: <span x-text="undatedCount.toLocaleString()"></span> <span x-text="undatedCount === 1 ? 'game' : 'games'"></span> with no date added.
+                    </p>
 
                     <!-- Mode B: GitHub-Style Contribution Heatmap -->
                     <div class="flex-1 flex flex-col justify-between py-2" x-show="timelineView === 'heatmap'">
                         
-                        <!-- Narrow screens scroll sideways, starting at the most recent week -->
+                        <label class="self-end text-[11px] text-slate-400 font-medium flex items-center gap-2 mb-2">
+                            <span>Show</span>
+                            <!-- The options depend on the feed, so reselect the value after they change -->
+                            <select x-model="heatmapPeriod" @change="generateHeatmapData()" x-effect="heatmapYears; const value = heatmapPeriod; $nextTick(() => $el.value = value)"
+                                    class="bg-slate-800 border border-slate-700/80 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <option value="recent">Past year</option>
+                                <template x-for="year in heatmapYears" :key="year">
+                                    <option :value="year" x-text="year"></option>
+                                </template>
+                            </select>
+                        </label>
+
+                        <!-- Narrow screens scroll sideways. The past year starts at the most recent week -->
                         <div class="overflow-x-auto my-auto pb-4"
-                             x-effect="if (heatmapDays.length && timelineView === 'heatmap' && activeTab === 'overview') $nextTick(() => $el.scrollLeft = $el.scrollWidth)">
+                             x-effect="if (heatmapDays.length && timelineView === 'heatmap' && activeTab === 'overview') $nextTick(() => $el.scrollLeft = heatmapPeriod === 'recent' ? $el.scrollWidth : 0)">
                             <!-- One shared grid keeps month labels, day labels and cells aligned:
                                  column 1 = day labels, row 1 = month labels -->
                             <div class="grid gap-[2px] text-[10px] text-slate-400 font-medium select-none"
-                                 style="grid-template-columns: 26px repeat(53, minmax(8px, 1fr)); grid-template-rows: 18px;">
+                                 :style="`grid-template-columns: 26px repeat(${heatmapWeeks}, minmax(8px, 1fr)); grid-template-rows: 18px;`">
                                 <template x-for="m in monthHeaders">
                                     <span class="w-0 whitespace-nowrap" :style="`grid-row: 1; grid-column: ${m.week + 2}`" x-text="m.label"></span>
                                 </template>
@@ -263,7 +284,7 @@
                         <!-- Color Scale Legend (games per day) -->
                         <div class="flex flex-wrap items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-3 px-1 gap-2">
                             <span class="text-[11px] font-medium" x-show="heatmapMaxCount > 0">Games per day (peak <strong class="text-emerald-400" x-text="heatmapMaxCount.toLocaleString()"></strong>)</span>
-                            <span class="text-[11px] font-medium" x-show="heatmapMaxCount === 0">No games added in the past year</span>
+                            <span class="text-[11px] font-medium" x-show="heatmapMaxCount === 0">No games added in this period</span>
                             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]" x-show="heatmapMaxCount > 0">
                                 <template x-for="step in heatmapLegend">
                                     <span class="flex items-center gap-1">
@@ -627,9 +648,50 @@
                     </div>
                 </div>
 
+                <!-- Completeness by System -->
+                <div x-show="missingMetadataGames.length > 0" class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
+                    <div class="px-4 pt-4 pb-3">
+                        <h4 class="text-sm font-bold text-slate-100">Completeness by System</h4>
+                        <p class="text-xs text-slate-400 mt-0.5">Systems with the most gaps first. Click one to see its games below.</p>
+                    </div>
+                    <div class="max-h-[320px] overflow-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="sticky top-0 bg-slate-800 text-slate-400 uppercase text-[10px] tracking-wider">
+                                <tr>
+                                    <th class="px-4 py-2 font-bold">System</th>
+                                    <th class="px-4 py-2 font-bold text-right">Games</th>
+                                    <th class="px-4 py-2 font-bold text-right">Thumbnails</th>
+                                    <th class="px-4 py-2 font-bold text-right">Backgrounds</th>
+                                    <th class="px-4 py-2 font-bold text-right">Descriptions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-800/80">
+                                <template x-for="row in completeness" :key="row.system">
+                                    <tr @click="auditSystem = auditSystem === row.system ? '' : row.system" class="cursor-pointer hover:bg-slate-800/40" :class="auditSystem === row.system && 'bg-indigo-500/15'">
+                                        <td class="px-4 py-2"><button class="font-semibold text-indigo-300 text-left cursor-pointer" :aria-pressed="auditSystem === row.system" x-text="row.system"></button></td>
+                                        <td class="px-4 py-2 text-right text-slate-200 tabular-nums" x-text="row.total.toLocaleString()"></td>
+                                        <template x-for="field in ['thumbnail', 'background', 'description']" :key="field">
+                                            <td class="px-4 py-2 text-right tabular-nums" :class="row.missing[field] ? 'text-amber-300' : 'text-emerald-400'"
+                                                :title="`${row.missing[field].toLocaleString()} missing`" x-text="percentComplete(row.missing[field], row.total)"></td>
+                                        </template>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div x-show="missingMetadataGames.length > 0" class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                    <span><strong class="text-slate-200" x-text="filteredMissingGames.length.toLocaleString()"></strong> games</span>
+                    <button x-show="auditSystem" @click="auditSystem = ''" title="Show every system"
+                            class="bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded-lg cursor-pointer hover:bg-indigo-500/25">
+                        <span x-text="auditSystem"></span> ✕
+                    </button>
+                </div>
+
                 <!-- Missing Metadata Game Cards -->
                 <div x-show="missingMetadataGames.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <template x-for="item in filteredMissingGames" :key="item.auditKey">
+                    <template x-for="item in filteredMissingGames.slice(0, auditLimit)" :key="item.auditKey">
                         <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-xl space-y-3 flex flex-col justify-between hover:border-slate-700 transition-colors">
                             <div class="space-y-2">
                                 <div class="flex items-start justify-between gap-2">
@@ -658,6 +720,11 @@
                     </template>
                 </div>
 
+                <div class="text-center" x-show="filteredMissingGames.length > auditLimit">
+                    <button @click="auditLimit += 150" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-5 py-2 rounded-xl text-xs font-semibold cursor-pointer">
+                        Show more (<span x-text="(filteredMissingGames.length - auditLimit).toLocaleString()"></span> remaining)
+                    </button>
+                </div>
             </div>
 
             <!-- TAB 4: Recent Additions -->
@@ -801,9 +868,28 @@
             return { system: text[0].toUpperCase() + text.slice(1), emulator: DEFAULT_EMULATOR };
         }
 
+        // The remembered feed is kept in IndexedDB, which has room for large files
+        const SAVED_FEED_KEY = 'last';
+        function savedFeed(mode, action) {
+            return new Promise((resolve, reject) => {
+                const open = indexedDB.open('webrcade-feed-inspector', 1);
+                open.onupgradeneeded = () => open.result.createObjectStore('feeds');
+                open.onerror = () => reject(open.error);
+                open.onsuccess = () => {
+                    const db = open.result;
+                    const transaction = db.transaction('feeds', mode);
+                    const request = action(transaction.objectStore('feeds'));
+                    transaction.oncomplete = () => { db.close(); resolve(request.result); };
+                    transaction.onabort = () => { db.close(); reject(transaction.error || new Error('Storage was interrupted.')); };
+                };
+            });
+        }
+
         function feedApp() {
             return {
                 isLoaded: false,
+                rememberFeed: false,
+                loadedBytes: null, // The file as loaded, in case it should be remembered
                 isDragging: false,
                 currentFileName: '',
                 // Embedded so a missing cover never depends on another website
@@ -817,6 +903,8 @@
                 allItemsList: [],
                 missingMetadataGames: [],
                 auditFilter: 'all',
+                auditSystem: '',
+                auditLimit: 150,
                 auditSearch: '',
                 auditView: 'metadata',
                 healthProblems: [],
@@ -832,6 +920,9 @@
                 browseLimit: 100,
                 browseOptions: { systems: [], emulators: [], categories: [], romHosts: [], mediaHosts: [] },
                 randomGame: null,
+                dateCounts: {},
+                heatmapPeriod: 'recent', // or a year, such as '2024'
+                heatmapWeeks: 53,
                 heatmapDays: [],
                 monthHeaders: [],
                 heatmapMaxCount: 0,
@@ -852,14 +943,65 @@
                     if (file) this.processFile(file);
                 },
 
-                async processFile(file) {
+                // Alpine runs this on startup
+                async init() {
+                    let saved;
                     try {
-                        const bytes = new Uint8Array(await file.arrayBuffer());
-                        this.processFeed(await this.decodeFeed(bytes));
-                        this.currentFileName = file.name;
+                        saved = await savedFeed('readonly', store => store.get(SAVED_FEED_KEY));
+                    } catch (err) {
+                        console.warn('Saved feeds are unavailable in this browser.', err);
+                    }
+                    if (!saved || this.isLoaded) return;
+                    this.rememberFeed = true;
+                    await this.openFeed(saved.name, saved.bytes, () => !this.isLoaded);
+                },
+
+                async processFile(file) {
+                    const opened = await this.openFeed(file.name, new Uint8Array(await file.arrayBuffer()));
+                    if (opened && this.rememberFeed) await this.saveFeed();
+                },
+
+                // stillWanted lets a slow startup give way to a file the user has already picked
+                async openFeed(name, bytes, stillWanted = () => true) {
+                    try {
+                        const data = await this.decodeFeed(bytes);
+                        if (!stillWanted()) return false;
+                        this.processFeed(data);
+                        this.currentFileName = name;
+                        this.loadedBytes = bytes;
+                        return true;
                     } catch (err) {
                         alert('Could not load feed: ' + err.message);
                         console.error(err);
+                        return false;
+                    }
+                },
+
+                async toggleRemember() {
+                    if (!this.rememberFeed) {
+                        this.rememberFeed = true;
+                        await this.saveFeed();
+                        return;
+                    }
+                    try {
+                        await savedFeed('readwrite', store => store.delete(SAVED_FEED_KEY));
+                        this.rememberFeed = false;
+                    } catch (err) {
+                        alert('Could not delete the saved feed: ' + err.message);
+                        console.error(err);
+                    }
+                },
+
+                async saveFeed() {
+                    const record = { name: this.currentFileName, bytes: Alpine.raw(this.loadedBytes) };
+                    try {
+                        await savedFeed('readwrite', store => store.put(record, SAVED_FEED_KEY));
+                    } catch (err) {
+                        this.rememberFeed = false;
+                        alert('Could not save this feed in your browser: ' + err.message);
+                        console.error(err);
+                        // Don't leave an older feed behind to reopen next time
+                        savedFeed('readwrite', store => store.delete(SAVED_FEED_KEY)).catch(() => {});
                     }
                 },
 
@@ -1078,6 +1220,8 @@
                     this.feedData = data;
                     this.allItemsList = allItems;
                     this.missingMetadataGames = missingGames;
+                    this.auditSystem = '';
+                    this.auditLimit = 150;
                     this.romDomainStats = romDomains;
                     this.mediaDomainStats = mediaDomains;
 
@@ -1108,7 +1252,13 @@
                         : 'metadata';
 
                     // Generate Heatmap Grid & Month Headers
-                    this.generateHeatmapData(dateCounts);
+                    this.dateCounts = dateCounts;
+                    this.heatmapPeriod = 'recent';
+                    this.generateHeatmapData();
+                    if (this.heatmapMaxCount === 0 && this.heatmapYears.length) {
+                        this.heatmapPeriod = this.heatmapYears[0]; // Nothing recent, so show the latest active year
+                        this.generateHeatmapData();
+                    }
 
                     this.stats = {
                         totalGames,
@@ -1123,18 +1273,33 @@
                     this.$nextTick(() => this.renderCharts());
                 },
 
-                generateHeatmapData(dateCounts) {
+                // Years with games added, newest first
+                get heatmapYears() {
+                    return [...new Set(Object.keys(this.dateCounts).map(date => date.split('-')[0]))].sort((a, b) => b - a);
+                },
+
+                generateHeatmapData() {
+                    const dateCounts = Alpine.raw(this.dateCounts);
                     const days = [];
                     const monthMap = [];
                     const today = new Date();
                     today.setHours(12, 0, 0, 0); // Midday avoids daylight saving edge cases
-                    
-                    // 53 week columns: start on the Sunday 52 weeks before this week, end today
-                    const d = new Date(today);
-                    d.setDate(d.getDate() - d.getDay() - 52 * 7);
+
+                    // Week columns start on Sundays. "Past year" is the 52 weeks before this one, up to today
+                    let first = new Date(today);
+                    let last = today;
+                    first.setDate(first.getDate() - first.getDay() - 52 * 7);
+                    if (this.heatmapPeriod !== 'recent') {
+                        const year = Number(this.heatmapPeriod);
+                        first = new Date(year, 0, 1, 12);
+                        last = new Date(year, 11, 31, 12);
+                        if (year === today.getFullYear()) last = today;
+                    }
+                    const d = new Date(first);
+                    const offset = d.getDay();
 
                     let maxVal = 0;
-                    for (let i = 0; d <= today; i++) {
+                    for (let i = offset; d <= last; i++) {
                         const yyyy = d.getFullYear();
                         const mm = String(d.getMonth() + 1).padStart(2, '0');
                         const dd = String(d.getDate()).padStart(2, '0');
@@ -1154,6 +1319,7 @@
                     }
 
                     this.heatmapMaxCount = maxVal;
+                    this.heatmapWeeks = Math.max(53, days[days.length - 1].week + 1); // Some years touch 54 weeks
                     this.heatmapDays = days;
                     this.monthHeaders = monthMap;
                 },
@@ -1201,6 +1367,11 @@
                     this.randomGame = this.allItemsList[randomIndex];
                 },
 
+                setTimelineView(view) {
+                    this.timelineView = view;
+                    this.$nextTick(() => this.renderCharts());
+                },
+
                 switchTab(tabName) {
                     this.activeTab = tabName;
                     this.$nextTick(() => this.renderCharts());
@@ -1232,6 +1403,10 @@
                         const percent = count / total * 100;
                         return { name, count, barWidth: count / largest * 100, percent: percent < 1 ? '<1%' : `${Math.round(percent)}%` };
                     });
+                },
+
+                get undatedCount() {
+                    return this.stats.totalGames - Object.values(this.dateCounts).reduce((sum, count) => sum + count, 0);
                 },
 
                 get systemRanking() {
@@ -1555,8 +1730,34 @@
                     setTimeout(() => URL.revokeObjectURL(url), 10000);
                 },
 
+                // Missing metadata counts per system, most gaps first
+                get completeness() {
+                    const rows = new Map(Object.entries(this.stats.systems).map(([system, { count }]) => 
+                        [system, { system, total: count, gaps: 0, missing: { thumbnail: 0, background: 0, description: 0 } }]
+                    ));
+                    for (const { info, missing } of Alpine.raw(this.missingMetadataGames)) {
+                        const row = rows.get(info.system);
+                        for (const field in row.missing) {
+                            if (missing[field]) {
+                                row.missing[field]++;
+                                row.gaps++;
+                            }
+                        }
+                    }
+                    return [...rows.values()].sort((a, b) => b.gaps - a.gaps || a.system.localeCompare(b.system));
+                },
+
+                // Rounds so that only a complete system reads 100%, and only an empty one 0%
+                percentComplete(missing, total) {
+                    if (missing === 0) return '100%';
+                    if (missing === total) return '0%';
+                    return `${Math.min(99, Math.max(1, Math.round((total - missing) / total * 100)))}%`;
+                },
+
                 get filteredMissingGames() {
                     return this.missingMetadataGames.filter(game => {
+                        if (this.auditSystem && game.info.system !== this.auditSystem) return false;
+
                         // Filter by attribute type
                         if (this.auditFilter === 'thumbnail' && !game.missing.thumbnail) return false;
                         if (this.auditFilter === 'background' && !game.missing.background) return false;
@@ -1583,7 +1784,7 @@
                 renderCharts() {
                     if (!this.isLoaded) return;
 
-                    // 1. Timeline Bar Chart (Monthly aggregations)
+                    // Timeline: games added per month, or the running total
                     if (this.activeTab === 'overview') {
                         const elBar = document.getElementById('timelineBarChart');
                         if (elBar) {
@@ -1612,25 +1813,34 @@
                                     });
                                 }
                             }
+                            const growth = this.timelineView === 'growth';
+                            let runningTotal = 0;
+                            const values = sortedDates.map(month => {
+                                const added = timelineCounts[month] || 0;
+                                runningTotal += added;
+                                return growth ? runningTotal : added;
+                            });
                             this.barChartInstance = new Chart(ctxBar, {
-                                type: 'bar',
+                                type: growth ? 'line' : 'bar',
                                 data: {
                                     labels: sortedDates.length ? sortedDates : ['No Timestamp Data'],
                                     datasets: [{
-                                        label: 'Games Added',
-                                        data: sortedDates.length ? sortedDates.map(d => timelineCounts[d] || 0) : [this.stats.totalGames],
-                                        backgroundColor: '#6366f1',
-                                        borderRadius: 6
+                                        label: growth ? 'Games in Library' : 'Games Added',
+                                        data: sortedDates.length ? values : [growth ? 0 : this.stats.totalGames],
+                                        backgroundColor: growth ? 'rgba(99, 102, 241, 0.2)' : '#6366f1',
+                                        ...(growth ? { borderColor: '#6366f1', borderWidth: 2, pointRadius: 2, fill: true } : { borderRadius: 6 })
                                     }]
                                 },
                                 options: {
-                                    ...this.clickableChart(i => sortedDates[i] && { added: sortedDates[i] }),
+                                    ...(growth 
+                                        ? { interaction: { mode: 'index', intersect: false } }
+                                        : this.clickableChart(i => sortedDates[i] && { added: sortedDates[i] })),
                                     responsive: true,
                                     maintainAspectRatio: false,
                                     plugins: { legend: { display: false } },
                                     scales: {
                                         x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
-                                        y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+                                        y: { beginAtZero: true, ticks: { color: '#94a3b8', precision: 0 }, grid: { color: '#334155' } }
                                     }
                                 }
                             });
