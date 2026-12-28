@@ -12,6 +12,7 @@ Runs entirely in your browser with no backend servers or remote database require
 *   **Library Dashboard:** Instantly view total game counts, categories, and unique emulated systems.
 *   **Game Browser:** Search every game and filter by system, emulator, category, ROM host or artwork host. Click a chart segment, heatmap day or system row to see the games behind it.
 *   **Feed Audit:** Find problems that keep games from showing up in webЯcade, games missing artwork or descriptions, and likely duplicates. Games you've listed in several categories on purpose are kept separate.
+*   **CSV Export:** Save any filtered game list or audit list as a spreadsheet file.
 *   **Interactive Charts:** 
     *   **Games by System:** Every console/system in your feed, ranked by number of games.
     *   **Timeline Bar Graph:** Visual history of when games were added to your library over time.

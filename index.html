@@ -353,6 +353,11 @@
                             Added <span x-text="browse.added"></span> ✕
                         </button>
                         <button x-show="Object.values(browse).some(v => v !== '')" @click="resetBrowse()" class="text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer">Clear all filters</button>
+                        <div class="ml-auto flex flex-wrap items-center gap-3">
+                            <span class="text-[11px]">May include private links from your feed. Check before sharing.</span>
+                            <button @click="exportGames()" :disabled="browseResults.length === 0" title="Save the games shown by these filters as a spreadsheet file"
+                                    class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default">⬇️ Export CSV</button>
+                        </div>
                     </div>
                 </div>
 
@@ -417,29 +422,49 @@
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <!-- ROM & Archive File Storage Domains Doughnut -->
+                    <!-- ROM & Archive File Storage Domains -->
                     <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl flex flex-col shadow-sm">
                         <div class="mb-4">
                             <h3 class="text-base font-semibold text-slate-200 flex items-center gap-2">
                                 <span>📦</span> ROM & Archive File Storage Domains
                             </h3>
-                            <p class="text-xs text-slate-400 mt-1">Includes rom, archive, disks, and multi-file ROM payloads</p>
+                            <p class="text-xs text-slate-400 mt-1">Counts every ROM address, so multi-disc games count once per disc</p>
                         </div>
-                        <div class="relative flex-1 min-h-[300px] flex items-center justify-center">
-                            <canvas id="romDomainChart"></canvas>
+                        <div class="max-h-[360px] overflow-y-auto pr-2 space-y-0.5" tabindex="0" aria-label="ROM file hosts">
+                            <template x-for="host in romHostRanking" :key="host.name">
+                                <button @click="openBrowse({ romHost: host.name })" 
+                                        :title="`${host.name}: ${host.count.toLocaleString()} addresses (${host.percent}). Click to browse.`"
+                                        class="w-full grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_3rem_3rem] items-center gap-3 px-2 py-1.5 rounded-lg text-xs text-left hover:bg-slate-800/60 cursor-pointer">
+                                    <span class="truncate text-slate-200" x-text="host.name"></span>
+                                    <span class="h-3 rounded-r bg-indigo-500 min-w-[2px]" :style="`width: ${host.barWidth}%`"></span>
+                                    <span class="text-right font-semibold text-slate-200 tabular-nums" x-text="host.count.toLocaleString()"></span>
+                                    <span class="text-right text-slate-400 tabular-nums" x-text="host.percent"></span>
+                                </button>
+                            </template>
+                            <p x-show="romHostRanking.length === 0" class="text-center text-sm text-slate-400 py-10">No addresses in this feed.</p>
                         </div>
                     </div>
 
-                    <!-- Thumbnails & Screenshots Media Domains Doughnut -->
+                    <!-- Thumbnails & Screenshots Media Domains -->
                     <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl flex flex-col shadow-sm">
                         <div class="mb-4">
                             <h3 class="text-base font-semibold text-slate-200 flex items-center gap-2">
                                 <span>🎨</span> Media Asset Hosting Domains
                             </h3>
-                            <p class="text-xs text-slate-400 mt-1">Hosting providers for thumbnails and background cover art</p>
+                            <p class="text-xs text-slate-400 mt-1">Counts thumbnail and background addresses separately</p>
                         </div>
-                        <div class="relative flex-1 min-h-[300px] flex items-center justify-center">
-                            <canvas id="mediaDomainChart"></canvas>
+                        <div class="max-h-[360px] overflow-y-auto pr-2 space-y-0.5" tabindex="0" aria-label="Artwork hosts">
+                            <template x-for="host in mediaHostRanking" :key="host.name">
+                                <button @click="openBrowse({ mediaHost: host.name })" 
+                                        :title="`${host.name}: ${host.count.toLocaleString()} addresses (${host.percent}). Click to browse.`"
+                                        class="w-full grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_3rem_3rem] items-center gap-3 px-2 py-1.5 rounded-lg text-xs text-left hover:bg-slate-800/60 cursor-pointer">
+                                    <span class="truncate text-slate-200" x-text="host.name"></span>
+                                    <span class="h-3 rounded-r bg-emerald-500 min-w-[2px]" :style="`width: ${host.barWidth}%`"></span>
+                                    <span class="text-right font-semibold text-slate-200 tabular-nums" x-text="host.count.toLocaleString()"></span>
+                                    <span class="text-right text-slate-400 tabular-nums" x-text="host.percent"></span>
+                                </button>
+                            </template>
+                            <p x-show="mediaHostRanking.length === 0" class="text-center text-sm text-slate-400 py-10">No addresses in this feed.</p>
                         </div>
                     </div>
                 </div>
@@ -447,11 +472,16 @@
             </div>
 
             <!-- TAB 3: Feed Audit -->
-            <div x-show="activeTab === 'audit'" class="flex">
+            <div x-show="activeTab === 'audit'" class="flex flex-wrap items-center justify-between gap-3">
                 <div class="bg-slate-800 p-1 rounded-xl flex flex-wrap gap-1 text-sm font-semibold border border-slate-700/60">
                     <button @click="auditView = 'health'" :class="auditView === 'health' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg transition cursor-pointer">Feed Health (<span x-text="countIssues(healthProblems).toLocaleString()"></span>)</button>
                     <button @click="auditView = 'metadata'" :class="auditView === 'metadata' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg transition cursor-pointer">Missing Metadata (<span x-text="missingMetadataGames.length.toLocaleString()"></span>)</button>
                     <button @click="auditView = 'duplicates'" :class="auditView === 'duplicates' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg transition cursor-pointer">Duplicates (<span x-text="likelyDuplicates.length.toLocaleString()"></span>)</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+                    <span x-show="auditView !== 'metadata'">May include private links from your feed. Check before sharing.</span>
+                    <button @click="exportAudit()" :disabled="auditListIsEmpty" title="Save everything in the list below as a spreadsheet file"
+                            class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default">⬇️ Export CSV</button>
                 </div>
             </div>
 
@@ -809,8 +839,6 @@
                 mediaDomainStats: {},
                 stats: { totalGames: 0, totalCategories: 0, systems: {}, recentItems: [] },
                 barChartInstance: null,
-                romChartInstance: null,
-                mediaChartInstance: null,
 
                 handleDrop(event) {
                     this.isDragging = false;
@@ -1195,14 +1223,29 @@
                     return system ? system.emulators.map(([name]) => name) : this.browseOptions.emulators;
                 },
 
-                // Every system, largest first, for the overview list
-                get systemRanking() {
-                    const systems = Object.entries(this.stats.systems).sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
-                    const largest = systems[0]?.[1].count;
-                    return systems.map(([name, { count }]) => {
-                        const percent = count / this.stats.totalGames * 100;
+                // Turns { name: count } into rows for a ranked bar list, largest first
+                rankCounts(counts) {
+                    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+                    const largest = entries[0]?.[1];
+                    const total = entries.reduce((sum, [, count]) => sum + count, 0);
+                    return entries.map(([name, count]) => {
+                        const percent = count / total * 100;
                         return { name, count, barWidth: count / largest * 100, percent: percent < 1 ? '<1%' : `${Math.round(percent)}%` };
                     });
+                },
+
+                get systemRanking() {
+                    return this.rankCounts(Object.fromEntries(
+                        Object.entries(this.stats.systems).map(([name, { count }]) => [name, count])
+                    ));
+                },
+
+                get romHostRanking() {
+                    return this.rankCounts(this.romDomainStats);
+                },
+
+                get mediaHostRanking() {
+                    return this.rankCounts(this.mediaDomainStats);
                 },
 
                 // Label for a specific emulator, or nothing when webЯcade picks one
@@ -1431,6 +1474,87 @@
                     ));
                 },
 
+                formatCsvDate(item) {
+                    if (!item.addedTime) return '';
+                    const d = new Date(item.addedTime);
+                    const pad = n => String(n).padStart(2, '0');
+                    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                },
+
+                exportGames() {
+                    this.downloadCsv('games', 
+                        ['Title', 'Full title', 'System', 'Emulator', 'Category', 'Date added', 'ROM addresses', 'Thumbnail', 'Background', 'Description'],
+                        Alpine.raw(this.browseResults).map(item => [
+                            item.title, item.longTitle, item.info.system, item.info.emulator, item.info.category, this.formatCsvDate(item),
+                            item.info.romUrls.join(' | '), item.thumbnail, item.background, item.description
+                        ])
+                    );
+                },
+
+                get auditListIsEmpty() {
+                    if (this.auditView === 'health') {
+                        return (this.healthFilter === 'problems' ? this.healthProblems : this.healthWarnings).length === 0;
+                    }
+                    return (this.auditView === 'duplicates' ? this.filteredDuplicates : this.filteredMissingGames).length === 0;
+                },
+
+                // The audit list being viewed, including its filter and search, as spreadsheet rows
+                buildAuditExport() {
+                    if (this.auditView === 'health') {
+                        const problems = this.healthFilter === 'problems';
+                        return {
+                            name: problems ? 'problems' : 'warnings',
+                            headers: ['Issue', 'Item', 'Found in', 'Details', 'What it means'],
+                            rows: (problems ? this.healthProblems : this.healthWarnings).flatMap(group =>
+                                group.entries.map(entry => [group.title, entry.name, entry.place, entry.detail, group.help])
+                            )
+                        };
+                    }
+                    if (this.auditView === 'duplicates') {
+                        return {
+                            name: this.duplicateFilter === 'likely' ? 'likely duplicates' : 'in several categories',
+                            headers: ['Group', 'Reason', 'Title', 'Full title', 'System', 'Emulator', 'Category', 'Date added', 'ROM addresses'],
+                            rows: this.filteredDuplicates.flatMap((group, i) => group.items.map(item => [
+                                i + 1, group.reason, item.title, item.longTitle, item.info.system, item.info.emulator, item.info.category,
+                                this.formatCsvDate(item), item.info.romUrls.join(' | ')
+                            ]))
+                        };
+                    }
+                    const mark = missing => missing ? 'Missing' : '';
+                    return {
+                        name: 'missing metadata',
+                        headers: ['Title', 'Full title', 'System', 'Emulator', 'Category', 'Thumbnail', 'Background', 'Description'],
+                        rows: this.filteredMissingGames.map(item => [
+                            item.title, item.longTitle, item.info.system, item.info.emulator, item.categoryTitle,
+                            mark(item.missing.thumbnail), mark(item.missing.background), mark(item.missing.description)
+                        ])
+                    };
+                },
+
+                exportAudit() {
+                    const { name, headers, rows } = this.buildAuditExport();
+                    this.downloadCsv(name, headers, rows);
+                },
+
+                downloadCsv(name, headers, rows) {
+                    const cell = value => {
+                        let text = String(value ?? '');
+                        // Stop spreadsheets from running feed text as a formula
+                        if (typeof value === 'string' && /^\s*[=+\-@]/.test(text)) text = `'${text}`;
+                        return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+                    };
+                    const csv = [headers, ...rows].map(row => row.map(cell).join(',')).join('\r\n');
+                    // The byte order mark makes Excel read accented characters correctly
+                    const url = URL.createObjectURL(new Blob(['\uFEFF', csv, '\r\n'], { type: 'text/csv;charset=utf-8' }));
+
+                    const feedName = String(this.feedData.title || 'feed').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').trim().slice(0, 60);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `${feedName} - ${name}.csv`;
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 10000);
+                },
+
                 get filteredMissingGames() {
                     return this.missingMetadataGames.filter(game => {
                         // Filter by attribute type
@@ -1453,28 +1577,6 @@
                 // Real hostnames never contain spaces; labels like 'Local / Relative Path' do
                 countHosts(domainCounts) {
                     return Object.keys(domainCounts).filter(name => !name.includes(' ')).length;
-                },
-
-                // Helper to group counts for charts, combining everything past the top entries
-                groupTopCounts(counts, topCount, otherLabel) {
-                    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-                    if (sorted.length <= topCount) {
-                        return {
-                            keys: sorted.map(s => s[0]),
-                            labels: sorted.map(s => s[0]),
-                            data: sorted.map(s => s[1])
-                        };
-                    }
-
-                    const top = sorted.slice(0, topCount);
-                    const remainder = sorted.slice(topCount);
-                    const otherSum = remainder.reduce((acc, curr) => acc + curr[1], 0);
-
-                    return {
-                        keys: top.map(s => s[0]), // No key for the combined 'other' entry
-                        labels: [...top.map(s => s[0]), otherLabel],
-                        data: [...top.map(s => s[1]), otherSum]
-                    };
                 },
 
                 // Alpine.raw: destroying through Alpine's reactive wrapper leaves chart animations running
@@ -1529,67 +1631,6 @@
                                     scales: {
                                         x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
                                         y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
-                                    }
-                                }
-                            });
-                        }
-                    }
-
-                    // 2. Domain Charts Rendering
-                    if (this.activeTab === 'domains') {
-                        // ROM & Archive Domain Chart
-                        const elRom = document.getElementById('romDomainChart');
-                        if (elRom) {
-                            const ctxRom = elRom.getContext('2d');
-                            if (this.romChartInstance) Alpine.raw(this.romChartInstance).destroy();
-
-                            const romGrouped = this.groupTopCounts(this.romDomainStats, 5, 'Other Host Domains');
-                            this.romChartInstance = new Chart(ctxRom, {
-                                type: 'doughnut',
-                                data: {
-                                    labels: romGrouped.labels,
-                                    datasets: [{
-                                        data: romGrouped.data,
-                                        backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6', '#94a3b8'],
-                                        borderWidth: 2,
-                                        borderColor: '#0f172a'
-                                    }]
-                                },
-                                options: {
-                                    ...this.clickableChart(i => romGrouped.keys[i] && { romHost: romGrouped.keys[i] }),
-                                    responsive: true,
-                                    maintainAspectRatio: false,
-                                    plugins: {
-                                        legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 12 } } }
-                                    }
-                                }
-                            });
-                        }
-
-                        // Media Domain Chart
-                        const elMedia = document.getElementById('mediaDomainChart');
-                        if (elMedia) {
-                            const ctxMedia = elMedia.getContext('2d');
-                            if (this.mediaChartInstance) Alpine.raw(this.mediaChartInstance).destroy();
-
-                            const mediaGrouped = this.groupTopCounts(this.mediaDomainStats, 5, 'Other Host Domains');
-                            this.mediaChartInstance = new Chart(ctxMedia, {
-                                type: 'doughnut',
-                                data: {
-                                    labels: mediaGrouped.labels,
-                                    datasets: [{
-                                        data: mediaGrouped.data,
-                                        backgroundColor: ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#64748b'],
-                                        borderWidth: 2,
-                                        borderColor: '#0f172a'
-                                    }]
-                                },
-                                options: {
-                                    ...this.clickableChart(i => mediaGrouped.keys[i] && { mediaHost: mediaGrouped.keys[i] }),
-                                    responsive: true,
-                                    maintainAspectRatio: false,
-                                    plugins: {
-                                        legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 12 } } }
                                     }
                                 }
                             });
