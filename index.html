@@ -139,7 +139,8 @@
                          @error="$el.src = noCoverImage">
                     <div class="space-y-1.5 overflow-hidden">
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-[10px] uppercase font-bold bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/40 tracking-wider" x-text="randomGame?.type"></span>
+                            <span class="text-[10px] font-bold bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/40" x-text="randomGame?.info.system"></span>
+                            <span class="text-[10px] text-slate-400" x-show="emulatorLabel(randomGame)" x-text="emulatorLabel(randomGame)"></span>
                             <span class="text-xs text-slate-400 font-medium truncate" x-text="randomGame?.categoryTitle"></span>
                         </div>
                         <h3 class="text-lg font-bold text-slate-100 truncate" x-text="randomGame?.title"></h3>
@@ -192,13 +193,22 @@
             <!-- TAB 1: Overview & Charts -->
             <div x-show="activeTab === 'overview'" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 
-                <!-- Doughnut Chart: Top Systems -->
-                <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl flex flex-col shadow-sm">
+                <!-- Ranked list of every system -->
+                <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl flex flex-col shadow-sm min-w-0">
                     <h3 class="text-base font-semibold mb-4 text-slate-200 flex items-center gap-2">
-                        <span>📈</span> Top Systems by Game Count
+                        <span>📈</span> Games by System
                     </h3>
-                    <div class="relative flex-1 min-h-[280px] flex items-center justify-center">
-                        <canvas id="systemPieChart"></canvas>
+                    <div class="max-h-[360px] overflow-y-auto pr-2 space-y-0.5" tabindex="0" aria-label="Games by system">
+                        <template x-for="system in systemRanking" :key="system.name">
+                            <button @click="openBrowse({ system: system.name })" 
+                                    :title="`${system.name}: ${system.count.toLocaleString()} games (${system.percent}). Click to browse.`"
+                                    class="w-full grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_3rem_3rem] items-center gap-3 px-2 py-1.5 rounded-lg text-xs text-left hover:bg-slate-800/60 cursor-pointer">
+                                <span class="truncate text-slate-200" x-text="system.name"></span>
+                                <span class="h-3 rounded-r bg-indigo-500 min-w-[2px]" :style="`width: ${system.barWidth}%`"></span>
+                                <span class="text-right font-semibold text-slate-200 tabular-nums" x-text="system.count.toLocaleString()"></span>
+                                <span class="text-right text-slate-400 tabular-nums" x-text="system.percent"></span>
+                            </button>
+                        </template>
                     </div>
                 </div>
 
@@ -279,13 +289,23 @@
                            placeholder="Search game titles..." 
                            aria-label="Search game titles"
                            class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
-                    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
                         <label class="space-y-1 text-[11px] text-slate-400 font-medium min-w-0">
                             <span>System</span>
-                            <select x-model="browse.system" class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                            <select x-model="browse.system" @change="browse.emulator = ''" class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                                 <option value="">All</option>
                                 <template x-for="opt in browseOptions.systems" :key="opt">
                                     <option :value="opt" x-text="opt"></option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="space-y-1 text-[11px] text-slate-400 font-medium min-w-0">
+                            <span>Emulator</span>
+                            <!-- The options depend on the system, so reselect the value after they change -->
+                            <select x-model="browse.emulator" x-effect="emulatorOptions; const value = browse.emulator; $nextTick(() => $el.value = value)" class="w-full bg-slate-800 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <option value="">All</option>
+                                <template x-for="opt in emulatorOptions" :key="opt">
+                                    <option :value="opt" x-text="opt === 'Default' ? 'Default (webЯcade chooses)' : opt"></option>
                                 </template>
                             </select>
                         </label>
@@ -348,7 +368,7 @@
                                 <div class="min-w-0 flex-1">
                                     <h4 class="font-bold text-sm text-slate-100 truncate" x-text="item.title || 'Untitled Game'"></h4>
                                     <p class="text-xs text-slate-400 truncate">
-                                        <span class="text-indigo-400 font-bold uppercase" x-text="item.info.system"></span> · <span x-text="item.info.category"></span>
+                                        <span class="text-indigo-400 font-bold" x-text="item.info.system"></span> <span x-show="emulatorLabel(item)" x-text="`(${emulatorLabel(item)})`"></span> · <span x-text="item.info.category"></span>
                                     </p>
                                 </div>
                                 <span class="hidden sm:block text-[11px] text-slate-400 font-mono flex-shrink-0" x-text="item.addedDateFormatted"></span>
@@ -514,7 +534,8 @@
                                 <template x-for="item in group.items" :key="item.info.key">
                                     <li class="py-2 text-xs text-slate-400 space-y-0.5">
                                         <p>
-                                            <span class="text-indigo-400 font-bold uppercase" x-text="item.info.system"></span> ·
+                                            <span class="text-indigo-400 font-bold" x-text="item.info.system"></span>
+                                            <span x-show="emulatorLabel(item)" x-text="`(${emulatorLabel(item)})`"></span> ·
                                             <span class="text-slate-200" x-text="item.info.category"></span> ·
                                             <span x-text="item.addedDateFormatted"></span>
                                         </p>
@@ -582,7 +603,7 @@
                         <div class="bg-slate-900/90 border border-slate-800 p-4 rounded-xl space-y-3 flex flex-col justify-between hover:border-slate-700 transition-colors">
                             <div class="space-y-2">
                                 <div class="flex items-start justify-between gap-2">
-                                    <span class="text-[10px] uppercase font-bold bg-slate-800 text-indigo-300 px-2 py-0.5 rounded border border-slate-700 font-mono" x-text="item.type"></span>
+                                    <span class="text-[10px] font-bold bg-slate-800 text-indigo-300 px-2 py-0.5 rounded border border-slate-700" x-text="item.info.system" :title="emulatorLabel(item)"></span>
                                     <span class="text-xs text-slate-400 truncate max-w-[150px]" x-text="item.categoryTitle"></span>
                                 </div>
                                 <h4 class="font-bold text-sm text-slate-100 truncate" x-text="item.title"></h4>
@@ -621,7 +642,7 @@
                                  @error="$el.src = noCoverImage">
                             <div class="overflow-hidden space-y-0.5">
                                 <h4 class="font-bold text-sm truncate text-slate-100" x-text="item.title"></h4>
-                                <p class="text-[11px] text-indigo-400 font-bold uppercase tracking-wider" x-text="item.type"></p>
+                                <p class="text-[11px] text-indigo-400 font-bold" x-text="item.info.system" :title="emulatorLabel(item)"></p>
                                 <span class="inline-block text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded border border-slate-700/50 font-mono" x-text="item.addedDateFormatted"></span>
                             </div>
                         </div>
@@ -635,20 +656,34 @@
                     <table class="w-full text-left border-collapse text-sm">
                         <thead>
                             <tr class="bg-slate-800/60 text-slate-400 border-b border-slate-800 uppercase text-[11px] tracking-wider">
-                                <th class="p-4 font-bold">System / Platform Type</th>
+                                <th class="p-4 font-bold">System</th>
                                 <th class="p-4 font-bold">Total Games</th>
                                 <th class="p-4 font-bold">Categories Found In</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-800/80">
-                            <template x-for="(data, sys) in stats.systems">
+                        <template x-for="(data, sys) in stats.systems" :key="sys">
+                            <tbody x-data="{ open: false }" class="border-b border-slate-800/80 last:border-0">
                                 <tr class="hover:bg-slate-800/30 transition-colors cursor-pointer" @click="openBrowse({ system: sys })" title="Browse these games">
-                                    <td class="p-4 font-bold uppercase text-indigo-300 font-mono" x-text="sys"></td>
+                                    <td class="p-4 font-bold text-indigo-300">
+                                        <span x-text="sys"></span>
+                                        <button x-show="data.emulators.some(([name]) => name !== 'Default')" @click.stop="open = !open" :aria-expanded="open"
+                                                title="Show games per emulator"
+                                                class="ml-2 text-[11px] font-medium text-slate-400 hover:text-slate-200 bg-slate-800 border border-slate-700/60 rounded-md px-2 py-0.5 cursor-pointer">
+                                            Emulators <span class="inline-block transition-transform" :class="open && 'rotate-90'">▸</span>
+                                        </button>
+                                    </td>
                                     <td class="p-4 font-semibold text-slate-200" x-text="data.count.toLocaleString()"></td>
                                     <td class="p-4 text-slate-400 text-xs" x-text="data.categories.join(', ')"></td>
                                 </tr>
-                            </template>
-                        </tbody>
+                                <template x-for="[name, count] in (open ? data.emulators : [])" :key="name">
+                                    <tr class="text-xs text-slate-400 hover:bg-slate-800/30 cursor-pointer" @click="openBrowse({ system: sys, emulator: name })" title="Browse these games">
+                                        <td class="px-4 py-2 pl-10" x-text="name === 'Default' ? 'Default (webЯcade chooses)' : name"></td>
+                                        <td class="px-4 py-2" x-text="count.toLocaleString()"></td>
+                                        <td></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </template>
                     </table>
                 </div>
             </div>
@@ -659,39 +694,82 @@
 
     <!-- JavaScript Application Logic -->
     <script>
-        // Known webЯcade system types, grouped by the property each one must have. Games without
-        // that property are silently left out by webЯcade. From webrcade-app-common's
-        // src/apps/applist.js (December 2026). Newer types don't have to be added: unfamiliar
-        // ones only get a warning, unless they look like a misspelling of a known type.
-        const WEBRCADE_TYPES = {
-            rom: `
-                2600 32x 5200 7800 a5200 arcade arcade-capcom arcade-konami astrocade coleco colem fbneo-arcade
-                fbneo-capcom fbneo-konami fbneo-neogeo fceux gb gba gbc genesis genplusgx-gg genplusgx-md
-                genplusgx-sg genplusgx-sms gg jaguar javatari js7800 lnx mednafen-lnx mednafen-ngc mednafen-ngp
-                mednafen-pce mednafen-sgx mednafen-vb mednafen-ws mednafen-wsc n64 nds neogeo nes ngc ngp
-                parallel-n64 pce pokemini retro-5200 retro-fceumm retro-genplusgx-gg retro-genplusgx-md
-                retro-genplusgx-sg retro-genplusgx-sms retro-mame-astrocade retro-mednafen-lynx
-                retro-mednafen-ngp retro-mednafen-npc retro-mednafen-pce retro-mednafen-sgx retro-mednafen-vb
-                retro-mednafen-ws retro-mednafen-wsc retro-melonds retro-mgba-gba retro-mupen64plus-next
-                retro-picodrive-32x retro-pokemini retro-prosystem retro-sameboy-gb retro-sameboy-gbc
-                retro-snes9x retro-stella retro-stella-latest retro-virtual-jaguar sg1000 sgx sms snes snes9x
-                vb vba-m-gb vba-m-gba vba-m-gbc ws wsc
-            `,
-            discs: `
-                32xcd 3do beetle-pcfx beetle-psx cdi dreamcast jaguarcd neogeocd pcecd pcfx psp psx
-                retro-flycast retro-genplusgx-segacd retro-mame-cdi retro-neocd retro-opera retro-pce-fast
-                retro-picodrive-32xcd retro-ppsspp retro-virtual-jaguar-cd retro-yabause saturn segacd
-            `,
-            media: `apple2 apple2gs commodore-c64 retro-commodore-c64 retro-mame-apple2 retro-mame-apple2gs`,
-            archive: `dos quake retro-dosbox-pure scumm scummvm tyrquake`,
-            game: `doom prboom`,
-        };
-        const REQUIRED_PROPERTY = new Map(Object.entries(WEBRCADE_TYPES).flatMap(
-            ([property, types]) => types.trim().split(/\s+/).map(type => [type, property])
-        ));
+        // webЯcade systems: [type, name, property every game must have, { emulator type: emulator name }].
+        // A feed can use the system type, which lets webЯcade choose the emulator, or name a specific
+        // emulator. From webrcade-app-common's src/apps/applist.js (December 2026). Types missing from
+        // this list still work: they are shown as their own system and get a health warning.
+        const SYSTEMS = [
+            ['3do', '3DO', 'discs', { 'retro-opera': 'Libretro Opera' }],
+            ['apple2', 'Apple II', 'media', { 'retro-mame-apple2': 'Libretro MAME Apple II' }],
+            ['apple2gs', 'Apple IIGS', 'media', { 'retro-mame-apple2gs': 'Libretro MAME Apple IIGS' }],
+            ['arcade', 'Arcade', 'rom', { 'fbneo-arcade': 'Final Burn Neo' }],
+            ['arcade-capcom', 'Arcade: Capcom', 'rom', { 'fbneo-capcom': 'Final Burn Neo' }],
+            ['arcade-konami', 'Arcade: Konami', 'rom', { 'fbneo-konami': 'Final Burn Neo' }],
+            ['2600', 'Atari 2600', 'rom', { 'javatari': 'Javatari', 'retro-stella': 'Libretro Stella 2014', 'retro-stella-latest': 'Libretro Stella' }],
+            ['5200', 'Atari 5200', 'rom', { 'retro-5200': 'Libretro A5200', 'a5200': 'A5200' }],
+            ['7800', 'Atari 7800', 'rom', { 'retro-prosystem': 'Libretro ProSystem-Next', 'js7800': 'JS7800' }],
+            ['jaguar', 'Atari Jaguar', 'rom', { 'retro-virtual-jaguar': 'Libretro Virtual Jaguar' }],
+            ['jaguarcd', 'Atari Jaguar CD', 'discs', { 'retro-virtual-jaguar-cd': 'Libretro Virtual Jaguar' }],
+            ['lnx', 'Atari Lynx', 'rom', { 'mednafen-lnx': 'Mednafen', 'retro-mednafen-lynx': 'Libretro Mednafen Lynx' }],
+            ['astrocade', 'Bally Astrocade', 'rom', { 'retro-mame-astrocade': 'Libretro MAME Astrocade' }],
+            ['ws', 'Bandai WonderSwan', 'rom', { 'mednafen-ws': 'Mednafen', 'retro-mednafen-ws': 'Libretro Mednafen Wswan' }],
+            ['wsc', 'Bandai WonderSwan Color', 'rom', { 'mednafen-wsc': 'Mednafen', 'retro-mednafen-wsc': 'Libretro Mednafen Wswan' }],
+            ['coleco', 'ColecoVision', 'rom', { 'colem': 'Colem' }],
+            ['commodore-c64', 'Commodore 64', 'media', { 'retro-commodore-c64': 'Libretro Commodore 64' }],
+            ['doom', 'Doom Classic', 'game', { 'prboom': 'PrBoom' }],
+            ['dos', 'DOS', 'archive', { 'retro-dosbox-pure': 'Retro DosBox Pure' }],
+            ['pce', 'NEC PC Engine', 'rom', { 'mednafen-pce': 'Mednafen', 'retro-mednafen-pce': 'Libretro Mednafen PCE Fast' }],
+            ['pcecd', 'NEC PC Engine CD', 'discs', { 'retro-pce-fast': 'Libretro Mednafen PCE Fast' }],
+            ['pcfx', 'NEC PC-FX', 'discs', { 'beetle-pcfx': 'Beetle PC-FX' }],
+            ['sgx', 'NEC SuperGrafx', 'rom', { 'mednafen-sgx': 'Mednafen', 'retro-mednafen-sgx': 'Libretro Mednafen SuperGrafx' }],
+            ['n64', 'Nintendo 64', 'rom', { 'parallel-n64': 'ParaLLEl N64', 'retro-mupen64plus-next': 'Libretro Mupen64Plus-Next' }],
+            ['nds', 'Nintendo DS', 'rom', { 'retro-melonds': 'Retro MelonDS' }],
+            ['nes', 'Nintendo Entertainment System', 'rom', { 'fceux': 'FCEUX', 'retro-fceumm': 'Libretro FCEUmm' }],
+            ['gb', 'Nintendo Game Boy', 'rom', { 'vba-m-gb': 'VBA-M', 'retro-sameboy-gb': 'Libretro SameBoy' }],
+            ['gba', 'Nintendo Game Boy Advance', 'rom', { 'vba-m-gba': 'VBA-M', 'retro-mgba-gba': 'Libretro mGBA' }],
+            ['gbc', 'Nintendo Game Boy Color', 'rom', { 'vba-m-gbc': 'VBA-M', 'retro-sameboy-gbc': 'Libretro SameBoy' }],
+            ['pokemini', 'Nintendo Pokémon Mini', 'rom', { 'retro-pokemini': 'Libretro Pokémon Mini' }],
+            ['vb', 'Nintendo Virtual Boy', 'rom', { 'mednafen-vb': 'Mednafen', 'retro-mednafen-vb': 'Libretro Mednafen VB' }],
+            ['cdi', 'Philips CD-i', 'discs', { 'retro-mame-cdi': 'Libretro MAME CD-i' }],
+            ['quake', 'Quake', 'archive', { 'tyrquake': 'TyrQuake' }],
+            ['scumm', 'ScummVM', 'archive', { 'scummvm': 'ScummVM' }],
+            ['32x', 'Sega 32X', 'rom', { 'retro-picodrive-32x': 'Libretro PicoDrive' }],
+            ['32xcd', 'Sega 32X CD', 'discs', { 'retro-picodrive-32xcd': 'Libretro PicoDrive' }],
+            ['segacd', 'Sega CD', 'discs', { 'retro-genplusgx-segacd': 'Libretro Genesis Plus GX' }],
+            ['dreamcast', 'Sega Dreamcast', 'discs', { 'retro-flycast': 'Libretro Flycast' }],
+            ['gg', 'Sega Game Gear', 'rom', { 'genplusgx-gg': 'Genesis Plus GX', 'retro-genplusgx-gg': 'Libretro Genesis Plus GX' }],
+            ['genesis', 'Sega Genesis', 'rom', { 'genplusgx-md': 'Genesis Plus GX', 'retro-genplusgx-md': 'Libretro Genesis Plus GX' }],
+            ['sms', 'Sega Master System', 'rom', { 'genplusgx-sms': 'Genesis Plus GX', 'retro-genplusgx-sms': 'Libretro Genesis Plus GX' }],
+            ['saturn', 'Sega Saturn', 'discs', { 'retro-yabause': 'Libretro Yabause' }],
+            ['sg1000', 'Sega SG-1000', 'rom', { 'genplusgx-sg': 'Genesis Plus GX', 'retro-genplusgx-sg': 'Libretro Genesis Plus GX' }],
+            ['neogeo', 'SNK Neo Geo', 'rom', { 'fbneo-neogeo': 'Final Burn Neo' }],
+            ['neogeocd', 'SNK Neo Geo CD', 'discs', { 'retro-neocd': 'Libretro NeoCD' }],
+            ['ngp', 'SNK Neo Geo Pocket', 'rom', { 'mednafen-ngp': 'Mednafen', 'retro-mednafen-ngp': 'Libretro Mednafen NGP' }],
+            ['ngc', 'SNK Neo Geo Pocket Color', 'rom', { 'mednafen-ngc': 'Mednafen', 'retro-mednafen-npc': 'Libretro Mednafen NGP' }],
+            ['psx', 'Sony PlayStation', 'discs', { 'beetle-psx': 'Beetle PSX' }],
+            ['psp', 'Sony PSP', 'discs', { 'retro-ppsspp': 'Libretro PPSSPP' }],
+            ['snes', 'Super Nintendo', 'rom', { 'snes9x': 'SNES9X', 'retro-snes9x': 'Libretro SNES9X' }],
+        ];
+        const DEFAULT_EMULATOR = 'Default';
+        const TYPES = new Map(SYSTEMS.flatMap(([type, system, property, emulators]) => [
+            [type, { system, property, emulator: DEFAULT_EMULATOR }],
+            ...Object.entries(emulators).map(([key, emulator]) => [key, { system, property, emulator }])
+        ]));
+        const FILE_PROPERTIES = [...new Set(SYSTEMS.map(([, , property]) => property))];
 
         const normalizeType = type => type.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const TYPE_BY_NORMALIZED_NAME = new Map([...REQUIRED_PROPERTY.keys()].map(type => [normalizeType(type), type]));
+        const TYPE_BY_NORMALIZED_NAME = new Map([...TYPES.keys()].map(type => [normalizeType(type), type]));
+
+        // System and emulator names for a game's type, including misspelled and unfamiliar ones
+        function describeType(type) {
+            if (!type) return { system: 'Unknown', emulator: DEFAULT_EMULATOR };
+            const text = String(type);
+            const known = TYPES.get(text);
+            if (known) return { system: known.system, emulator: known.emulator };
+            const intended = TYPES.get(TYPE_BY_NORMALIZED_NAME.get(normalizeType(text)));
+            if (intended) return { system: intended.system, emulator: `Misspelled: ${text}` };
+            return { system: text[0].toUpperCase() + text.slice(1), emulator: DEFAULT_EMULATOR };
+        }
 
         function feedApp() {
             return {
@@ -718,11 +796,11 @@
                 sharedDuplicates: [],
                 duplicateFilter: 'likely',
                 duplicateLimit: 50,
-                browse: { search: '', system: '', category: '', romHost: '', mediaHost: '', added: '' },
+                browse: { search: '', system: '', emulator: '', category: '', romHost: '', mediaHost: '', added: '' },
                 browseSort: 'title',
                 browseResults: [],
                 browseLimit: 100,
-                browseOptions: { systems: [], categories: [], romHosts: [], mediaHosts: [] },
+                browseOptions: { systems: [], emulators: [], categories: [], romHosts: [], mediaHosts: [] },
                 randomGame: null,
                 heatmapDays: [],
                 monthHeaders: [],
@@ -730,7 +808,6 @@
                 romDomainStats: {},
                 mediaDomainStats: {},
                 stats: { totalGames: 0, totalCategories: 0, systems: {}, recentItems: [] },
-                pieChartInstance: null,
                 barChartInstance: null,
                 romChartInstance: null,
                 mediaChartInstance: null,
@@ -873,13 +950,14 @@
                         if (!Array.isArray(cat.items)) return;
                         cat.items.filter(isObject).forEach(item => {
                             totalGames++;
-                            const sys = item.type || 'unknown';
+                            const { system: sys, emulator } = describeType(item.type);
                             
                             if (!systems[sys]) {
-                                systems[sys] = { count: 0, categories: new Set() };
+                                systems[sys] = { count: 0, categories: new Set(), emulators: new Map() };
                             }
                             systems[sys].count++;
                             systems[sys].categories.add(cat.title);
+                            systems[sys].emulators.set(emulator, (systems[sys].emulators.get(emulator) || 0) + 1);
 
                             // Check Metadata Completeness
                             const missingThumb = isBlank(item.thumbnail);
@@ -890,6 +968,7 @@
                                 missingGames.push({
                                     ...item,
                                     categoryTitle: cat.title,
+                                    info: { system: sys, emulator },
                                     auditKey: missingGames.length, // Titles can repeat
                                     missing: {
                                         thumbnail: missingThumb,
@@ -945,7 +1024,8 @@
                                 // Precomputed values for the Browse tab
                                 info: {
                                     key: allItems.length,
-                                    system: String(sys),
+                                    system: sys,
+                                    emulator,
                                     category: String(cat.title || 'Untitled Category'),
                                     categoryIndex,
                                     romUrls,
@@ -963,6 +1043,7 @@
 
                     Object.keys(systems).forEach(sys => {
                         systems[sys].categories = Array.from(systems[sys].categories);
+                        systems[sys].emulators = [...systems[sys].emulators].sort((a, b) => b[1] - a[1]); // [name, count]
                     });
 
                     allItems.sort((a, b) => a.addedTime - b.addedTime);
@@ -975,6 +1056,7 @@
                     const sortNames = names => [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
                     this.browseOptions = {
                         systems: sortNames(Object.keys(systems)),
+                        emulators: sortNames(allItems.map(item => item.info.emulator)),
                         categories: sortNames(allItems.map(item => item.info.category)),
                         romHosts: sortNames(Object.keys(romDomains)),
                         mediaHosts: sortNames(Object.keys(mediaDomains))
@@ -1097,7 +1179,7 @@
                 },
 
                 resetBrowse() {
-                    this.browse = { search: '', system: '', category: '', romHost: '', mediaHost: '', added: '' };
+                    this.browse = { search: '', system: '', emulator: '', category: '', romHost: '', mediaHost: '', added: '' };
                 },
 
                 // Show the Browse tab with only the given filters applied
@@ -1107,14 +1189,37 @@
                     this.switchTab('browse');
                 },
 
+                // Emulators to offer in the filter: only the chosen system's, if there is one
+                get emulatorOptions() {
+                    const system = this.stats.systems[this.browse.system];
+                    return system ? system.emulators.map(([name]) => name) : this.browseOptions.emulators;
+                },
+
+                // Every system, largest first, for the overview list
+                get systemRanking() {
+                    const systems = Object.entries(this.stats.systems).sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+                    const largest = systems[0]?.[1].count;
+                    return systems.map(([name, { count }]) => {
+                        const percent = count / this.stats.totalGames * 100;
+                        return { name, count, barWidth: count / largest * 100, percent: percent < 1 ? '<1%' : `${Math.round(percent)}%` };
+                    });
+                },
+
+                // Label for a specific emulator, or nothing when webЯcade picks one
+                emulatorLabel(item) {
+                    const emulator = item?.info?.emulator;
+                    return emulator && emulator !== DEFAULT_EMULATOR ? emulator : '';
+                },
+
                 // Runs through x-effect whenever the feed, a filter or the sort order changes
                 updateBrowseResults() {
-                    const { search, system, category, romHost, mediaHost, added } = this.browse;
+                    const { search, system, emulator, category, romHost, mediaHost, added } = this.browse;
                     const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
 
                     // Alpine.raw skips reactive tracking of every game, which is slow for large feeds
                     const results = Alpine.raw(this.allItemsList).filter(({ info }) =>
                         (!system || info.system === system) &&
+                        (!emulator || info.emulator === emulator) &&
                         (!category || info.category === category) &&
                         (!romHost || info.romHosts.includes(romHost)) &&
                         (!mediaHost || info.mediaHosts.includes(mediaHost)) &&
@@ -1206,7 +1311,7 @@
                         return;
                     }
                     const name = String(item.title || position);
-                    const place = item.type ? `${category} · ${String(item.type).toUpperCase()}` : category;
+                    const place = item.type ? `${category} · ${describeType(item.type).system}` : category;
 
                     if (isEmpty(item.title)) {
                         problem('Game has no title', leftOut, name, place);
@@ -1220,7 +1325,7 @@
                         problem('System type is not text', leftOut, name, category, `type: ${preview(item.type)}`);
                     } else {
                         const props = isObject(item.props) ? item.props : {};
-                        const property = REQUIRED_PROPERTY.get(item.type);
+                        const property = TYPES.get(item.type)?.property;
                         const suggestion = TYPE_BY_NORMALIZED_NAME.get(normalizeType(item.type));
 
                         if (property) {
@@ -1232,8 +1337,8 @@
                             problem('Misspelled system type', 'webЯcade leaves out these games. Types must match exactly, including capitals and dashes.', name, category, `"${item.type}" should be "${suggestion}"`);
                         } else {
                             warning(`Unfamiliar system type: ${item.type}`, 'This may be a system newer than this inspector, or one that only some versions of webЯcade support. If not, check the spelling.', name, category);
-                            if (Object.keys(WEBRCADE_TYPES).every(key => isEmpty(props[key]))) {
-                                problem('No game file', 'webЯcade leaves out games without the file property their system needs.', name, place, `none of: ${Object.keys(WEBRCADE_TYPES).join(', ')}`);
+                            if (FILE_PROPERTIES.every(key => isEmpty(props[key]))) {
+                                problem('No game file', 'webЯcade leaves out games without the file property their system needs.', name, place, `none of: ${FILE_PROPERTIES.join(', ')}`);
                             }
                         }
                     }
@@ -1376,43 +1481,8 @@
                 renderCharts() {
                     if (!this.isLoaded) return;
 
-                    // 1. Systems Doughnut Chart
+                    // 1. Timeline Bar Chart (Monthly aggregations)
                     if (this.activeTab === 'overview') {
-                        const elPie = document.getElementById('systemPieChart');
-                        if (elPie) {
-                            const ctxPie = elPie.getContext('2d');
-                            if (this.pieChartInstance) Alpine.raw(this.pieChartInstance).destroy();
-
-                            const systemCounts = Object.fromEntries(
-                                Object.entries(this.stats.systems).map(([sys, info]) => [sys, info.count])
-                            );
-                            const systemsGrouped = this.groupTopCounts(systemCounts, 8, 'Other Systems');
-                            this.pieChartInstance = new Chart(ctxPie, {
-                                type: 'doughnut',
-                                data: {
-                                    labels: systemsGrouped.labels.map(label => label.toUpperCase()),
-                                    datasets: [{
-                                        data: systemsGrouped.data,
-                                        backgroundColor: ['#6366f1', '#ec4899', '#8b5cf6', '#10b981', '#f59e0b', '#3b82f6', '#ef4444', '#14b8a6', '#64748b'],
-                                        borderWidth: 2,
-                                        borderColor: '#0f172a'
-                                    }]
-                                },
-                                options: {
-                                    ...this.clickableChart(i => systemsGrouped.keys[i] && { system: systemsGrouped.keys[i] }),
-                                    responsive: true,
-                                    maintainAspectRatio: false,
-                                    plugins: { 
-                                        legend: { 
-                                            position: 'bottom', 
-                                            labels: { color: '#94a3b8', font: { family: 'sans-serif', size: 12 } } 
-                                        } 
-                                    }
-                                }
-                            });
-                        }
-
-                        // 2. Timeline Bar Chart (Monthly aggregations)
                         const elBar = document.getElementById('timelineBarChart');
                         if (elBar) {
                             const ctxBar = elBar.getContext('2d');
@@ -1465,7 +1535,7 @@
                         }
                     }
 
-                    // 3. Domain Charts Rendering
+                    // 2. Domain Charts Rendering
                     if (this.activeTab === 'domains') {
                         // ROM & Archive Domain Chart
                         const elRom = document.getElementById('romDomainChart');
